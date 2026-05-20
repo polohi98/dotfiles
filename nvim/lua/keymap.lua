@@ -5,10 +5,6 @@ vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 vim.keymap.set('n', '<leader>-', '<cmd>split<CR>', { desc = 'Horizontal Split' })
 vim.keymap.set('n', '<leader>|', '<cmd>vsplit<CR>', { desc = 'Vertical Split' })
 
--- Delete/change without yanking
-vim.keymap.set('n', 'd', '"_d', { desc = 'Delete without yanking' })
-vim.keymap.set('n', 'c', '"_c', { desc = 'Change without yanking' })
-
 -- Paste without replacing clipboard
 vim.keymap.set('v', '<leader>p', '"_dP', { desc = 'Paste without replacing clipboard' })
 
@@ -49,10 +45,15 @@ vim.keymap.set('n', '<leader>tt', function()
   end
 end, { desc = '[T]oggle [T]rouble' })
 
--- Auto-close location list on selection
+-- Auto-close quickfix/loclist on selection
 vim.api.nvim_create_autocmd('FileType', {
   pattern = 'qf',
-  callback = function() vim.keymap.set('n', '<CR>', '<CR>:lclose<CR>', { buffer = true, silent = true }) end,
+  group = vim.api.nvim_create_augroup('QuickfixCloseOnEnter', { clear = true }),
+  callback = function()
+    local is_loclist = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].loclist == 1
+    local close = is_loclist and '<cmd>lclose<CR>' or '<cmd>cclose<CR>'
+    vim.keymap.set('n', '<CR>', '<CR>' .. close, { buffer = true, silent = true })
+  end,
 })
 
 -- Keymaps for vim.pack
@@ -80,7 +81,7 @@ vim.keymap.set('n', '<leader>rf', function()
   if last_run_term and last_run_term:buf_valid() then last_run_term:close() end
   local cmd, root = get_run_cmd()
   local height = math.floor(vim.o.lines * 0.4)
-  last_run_term = Snacks.terminal.open(cmd, {
+  last_run_term = _G.Snacks.terminal.open(cmd, {
     cwd = root,
     auto_close = false,
     win = {
