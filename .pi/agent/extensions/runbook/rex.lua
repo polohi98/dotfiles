@@ -13,22 +13,18 @@ local function view_blocks()
     for _, window in ipairs(check(rex.session.view {}).windows) do
         for _, layer in ipairs(window.layers) do
             for _, block in ipairs(layer.blocks) do
-                out[#out + 1] = {
-                    window_id = window.window_id,
-                    floating = layer.kind == 'floating',
-                    focused = window.focused_block_id == block.block_id,
-                    block = block,
-                }
+                out[#out + 1] = { window_id = window.window_id, block = block }
             end
         end
     end
     return out
 end
 
-local function placement(block_id)
+local function in_view(block_id)
     for _, entry in ipairs(view_blocks()) do
-        if entry.block.block_id == block_id then return entry end
+        if entry.block.block_id == block_id then return true end
     end
+    return false
 end
 
 local function terminals()
@@ -186,9 +182,7 @@ local function run()
         if not closed then
             snapshot()
             emit { kind = 'exited', text = table.concat(tail(screen(id, 'text'), args.transcript), '\n') }
-            local placed = placement(id)
-            if placed and placed.floating and placed.focused then rex.session.focus_block { block_id = args.self } end
-            if not placed or placed.floating then rex.call('block.close', { session_id = rex.session_id, block_id = id }) end
+            if not in_view(id) then rex.call('block.close', { session_id = rex.session_id, block_id = id }) end
         else
             emit { kind = 'exited', text = '' }
         end
@@ -203,33 +197,10 @@ local function run()
     -- A block takes its owner's size, and this client asked for an inline-sized grid, so a placed block goes to the window's client.
     local disowned = false
     rex.on('session_view_changed', function()
-        if disowned or not placement(id) then return end
+        if disowned or not in_view(id) then return end
         disowned = true
         rex.call('session.disown_block', { session_id = rex.session_id, block_ids = { id } })
     end)
-end
-
-local function rect_of(node, block_id)
-    if type(node) ~= 'table' then return nil end
-    if node.block_id == block_id then return node.rect end
-    for _, child in pairs(node) do
-        local rect = rect_of(child, block_id)
-        if rect then return rect end
-    end
-end
-
-local function float()
-    local rect
-    for _, window in ipairs(check(rex.session.view {}).windows) do
-        for _, layer in ipairs(window.layers) do
-            if layer.kind == 'tiled' then rect = rect or rect_of(layer.layout, args.self) end
-        end
-    end
-    local x, y, w, h = unpack(rect or { 0, 0, 1, 1 })
-    check(rex.session.move_block { block_id = args.block_id, anchor_block_id = args.self })
-    check(rex.session.float_block { block_id = args.block_id, bounds = { x + w * 0.02, y + h * 0.4, w * 0.96, h * 0.58 } })
-    check(rex.session.focus_block { block_id = args.block_id })
-    return {}
 end
 
 local function place()
@@ -243,6 +214,6 @@ local function close()
     return {}
 end
 
-local op = ({ targets = targets, send = send, watch = watch, run = run, float = float, place = place, last_lines = last_lines, close = close })[args.op]
+local op = ({ targets = targets, send = send, watch = watch, run = run, place = place, last_lines = last_lines, close = close })[args.op]
     or error('unknown op: ' .. tostring(args.op), 0)
 return op()

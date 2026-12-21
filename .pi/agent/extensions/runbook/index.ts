@@ -260,6 +260,7 @@ export default function (pi: ExtensionAPI) {
   let currentCtx: ExtensionContext | undefined;
   let selectedKey: string | undefined;
   let selectedCard: string | undefined;
+  let jumpTo: ((key: string) => boolean) | undefined;
   const merged = new Map<string, Step[]>();
   const resumed = new Set<string>();
   const attached = new Set<string>();
@@ -414,6 +415,11 @@ export default function (pi: ExtensionAPI) {
     void pi.sendUserMessage(message, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
   };
 
+  const focus = (ctx: ExtensionContext, step: Step) => {
+    if (!jumpTo?.(step.key) && selectedKey === undefined)
+      void browse(ctx, cardWithKey(ctx, step.key), step.key);
+  };
+
   const act = async (step: Step, action: Action): Promise<boolean> => {
     const ctx = currentCtx;
 
@@ -429,14 +435,13 @@ export default function (pi: ExtensionAPI) {
           break;
         case "run":
           void runInline(step);
-
-          if (selectedKey === undefined) void browse(ctx, cardWithKey(ctx, step.key), step.key);
+          focus(ctx, step);
+          break;
+        case "type":
+          focus(ctx, step);
           break;
         case "stop":
           await blocks?.interrupt(step.key);
-          break;
-        case "float":
-          await blocks?.float(step.key);
           break;
         case "place":
           await blocks?.place(step.key);
@@ -607,7 +612,17 @@ export default function (pi: ExtensionAPI) {
 
         const close = () => {
           onSettled = undefined;
+          jumpTo = undefined;
           done();
+        };
+
+        jumpTo = (key) => {
+          const target = steps.findIndex((s) => s.key === key);
+
+          if (target === -1) return false;
+          select(tui, target, target > index ? 1 : -1);
+
+          return true;
         };
 
         const passed = (step: Step): boolean => {
@@ -635,12 +650,9 @@ export default function (pi: ExtensionAPI) {
           const status = blocks?.status(step.key);
 
           if (status?.state === "inline")
-            return {
-              detached:
-                "type to answer in a floating block · ctrl+c stop · ctrl+o place block · esc close",
-              floating: "type in the floating block · ctrl+c stop · ctrl+o place block · esc close",
-              placed: "type in the placed block · ctrl+c stop · esc close",
-            }[status.placement];
+            return status.placed
+              ? "answer in the block · ctrl+c stop · esc close"
+              : "type to answer here · ctrl+c stop · ctrl+o move to block · esc close";
 
           if (!blocks) return "⏎ copy · ↑↓ move · esc close";
           const run = status ? "R run again" : "i run inline";
@@ -678,8 +690,6 @@ export default function (pi: ExtensionAPI) {
                 blocks
                   ?.write(step.key, bytes)
                   .catch((e) => ctx.ui.notify(errorMessage(e), "error"));
-
-                if (status.placement === "detached") void act(step, "float");
               }
             } else if (keybindings.matches(data, "tui.select.cancel") || data === "q") close();
             else if (keybindings.matches(data, "tui.select.up") || data === "k")
@@ -717,6 +727,7 @@ export default function (pi: ExtensionAPI) {
       { blocked: { kind: "question", message: "Run the runbook steps" } },
     );
     onSettled = undefined;
+    jumpTo = undefined;
     selectedKey = selectedCard = undefined;
     screen?.invalidate();
     screen?.requestRender();

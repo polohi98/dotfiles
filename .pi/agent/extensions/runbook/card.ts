@@ -15,10 +15,10 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { icon } from "../shared/icons";
-import type { Placement, StepStatus } from "./blocks";
+import type { StepStatus } from "./blocks";
 import type { Step } from "./steps";
 
-export type Action = "copy" | "send" | "run" | "stop" | "float" | "place" | "debug" | "log";
+export type Action = "copy" | "send" | "run" | "stop" | "type" | "place" | "debug" | "log";
 
 type CardHost = {
   status: (key: string) => StepStatus | undefined;
@@ -43,7 +43,7 @@ const KEYS: Record<Action, string> = {
   send: "s",
   copy: "⏎",
   stop: "ctrl+c",
-  float: "type",
+  type: "type",
   place: "ctrl+o",
   debug: "d",
   log: "l",
@@ -54,7 +54,7 @@ const FILLS: Record<Action, ThemeColor> = {
   send: "accent",
   copy: "muted",
   stop: "warning",
-  float: "accent",
+  type: "accent",
   place: "toolTitle",
   debug: "error",
   log: "mdLinkUrl",
@@ -99,10 +99,7 @@ export const describeStatus = (
     case "inline":
       return {
         color: "accent",
-        text: spinning(
-          status.since,
-          status.placement === "detached" ? "running" : `running in ${status.placement} block`,
-        ),
+        text: spinning(status.since, status.placed ? "running in a block" : "running"),
       };
     case "exited": {
       const took = duration(status.took);
@@ -253,14 +250,13 @@ export class StepsCard implements Component {
     if (!this.host.canSend) return ["copy"];
     const status = this.host.status(step.key);
 
-    if (status?.state === "inline")
-      return (
-        {
-          detached: ["stop", "float", "place", "copy"],
-          floating: ["stop", "place", "copy"],
-          placed: ["stop", "copy"],
-        } satisfies Record<Placement, Action[]>
-      )[status.placement];
+    if (status?.state === "inline") {
+      if (status.placed) return ["stop", "copy"];
+
+      return this.host.selected() === step.key
+        ? ["stop", "place", "copy"]
+        : ["stop", "type", "place", "copy"];
+    }
 
     if (failed(status)) return ["debug", "run", "send", "copy"];
 
@@ -283,10 +279,10 @@ export class StepsCard implements Component {
           : `${icon.send} Send to block`;
       case "stop":
         return `${icon.stop} Stop`;
-      case "float":
+      case "type":
         return `${icon.keyboard} Type`;
       case "place":
-        return `${icon.dockRight} Place block`;
+        return `${icon.dockRight} Move to block`;
       case "debug":
         return `${icon.autoFix} Ask agent to fix`;
       case "log":

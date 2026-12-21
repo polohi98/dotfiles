@@ -30,8 +30,6 @@ const shellWord = (text: string): string =>
 export const inFolder = (cwd: string, code: string): string =>
   `cd ${shellWord(cwd)} && ${code.includes("\n") ? `{\n${code}\n}` : code}`;
 
-export type Placement = "detached" | "floating" | "placed";
-
 export type StepStatus =
   | { state: "sent"; block: string; since: number }
   | { state: "running"; block: string; since: number; program: string }
@@ -42,7 +40,7 @@ export type StepStatus =
       block?: string;
       since: number;
       output: string[];
-      placement: Placement;
+      placed: boolean;
     }
   | {
       state: "exited";
@@ -118,7 +116,7 @@ type LuaRequest =
       cwd: string;
       text_in_folder: string;
     }
-  | { op: "float" | "place"; block_id: string }
+  | { op: "place"; block_id: string }
   | { op: "last_lines"; block_id: string; count: number };
 
 export class Blocks {
@@ -286,7 +284,7 @@ export class Blocks {
       state: "inline",
       since,
       output: [],
-      placement: "detached",
+      placed: false,
     };
 
     let transcript = "";
@@ -360,28 +358,15 @@ export class Blocks {
     return this.write(key, "\x03");
   }
 
-  float(key: string): Promise<void> {
-    return this.movePlacement(key, "floating");
-  }
-
-  place(key: string): Promise<void> {
-    return this.movePlacement(key, "placed");
-  }
-
-  private async movePlacement(key: string, to: Placement): Promise<void> {
+  async place(key: string): Promise<void> {
     const status = this.statuses.get(key);
 
-    if (status?.state !== "inline" || !status.block) return;
-
-    if (status.placement === to || status.placement === "placed") return;
-    await this.lua({
-      op: to === "floating" ? "float" : "place",
-      block_id: status.block,
-    });
+    if (status?.state !== "inline" || !status.block || status.placed) return;
+    await this.lua({ op: "place", block_id: status.block });
     const current = this.statuses.get(key);
 
     if (current?.state !== "inline") return;
-    this.statuses.set(key, { ...current, placement: to });
+    this.statuses.set(key, { ...current, placed: true });
     this.onChange(key);
   }
 
@@ -506,7 +491,7 @@ export class Blocks {
           transcript: "",
         });
 
-      if (status?.state === "inline" && status.block && status.placement !== "placed")
+      if (status?.state === "inline" && status.block && !status.placed)
         spawn(
           "rex",
           rexDoArgs(SCRIPT, { op: "close", block_id: status.block }, { session: this.self }),
