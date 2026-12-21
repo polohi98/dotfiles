@@ -34,7 +34,10 @@ interface EnsuredWorktree {
   path: string;
   branch: string;
   report: string;
+  newBranch: boolean;
 }
+
+type BeforeRemove = (worktree: Worktree) => Promise<void>;
 
 interface PendingMove {
   commandArgs: string;
@@ -138,9 +141,27 @@ async function ensureWorktree(
   signal?: AbortSignal,
 ): Promise<EnsuredWorktree> {
   if (branch === "done") throw new Error("A branch named done conflicts with `git wt done`.");
+
+  const refs = await run(
+    "git",
+    ["for-each-ref", "--format=%(refname)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`],
+    signal,
+    cwd,
+  );
+
+  const known =
+    refs.code !== 0 ||
+    refs.stdout
+      .split("\n")
+      .some(
+        (ref) =>
+          ref === `refs/heads/${branch}` ||
+          /^refs\/remotes\/[^/]+\/(.+)$/.exec(ref)?.[1] === branch,
+      );
+
   const { out, report } = await gitWt(cwd, [branch, ...(base ? [base] : [])], signal);
 
-  return { path: out, branch, report };
+  return { path: out, branch, report, newBranch: !known };
 }
 
 const reportOf = (wt: EnsuredWorktree) =>
@@ -170,6 +191,7 @@ async function finishableWorktree(cwd: string, signal?: AbortSignal): Promise<Wo
 async function removeOtherWorktree(
   cwd: string,
   target: string,
+  beforeRemove: BeforeRemove,
   signal?: AbortSignal,
 ): Promise<string> {
   const repo = await openRepo(cwd, signal);
@@ -182,6 +204,12 @@ async function removeOtherWorktree(
 
   if (here && folder === here)
     throw new Error("This session is in that folder. Use `done` without a branch.");
+
+  if (folder)
+    await beforeRemove({
+      path: folder,
+      branch: repo.worktrees.find((w) => w.path === folder)?.branch,
+    });
 
   return (await gitWt(cwd, ["done", target], signal)).report;
 }
@@ -398,10 +426,13 @@ async function switchToSession(
 async function finishWorktree(
   ctx: ExtensionCommandContext,
   showRunning: ShowRunning,
+  beforeRemove: BeforeRemove,
 ): Promise<boolean> {
   await waitForAgent(ctx, showRunning);
   showRunning("checking this worktree");
   const linked = await finishableWorktree(ctx.cwd);
+  showRunning(undefined);
+  await beforeRemove(linked);
   showRunning(`removing ${linked.path}${linked.branch ? ` and branch ${linked.branch}` : ""}`);
   const source = ctx.sessionManager.getSessionFile();
 
@@ -455,6 +486,21 @@ export default function (pi: ExtensionAPI) {
     PI_CWD_FILE && Number(PI_CWD_SHELL) === process.ppid ? PI_CWD_FILE : undefined;
 
   let pendingMove: PendingMove | undefined;
+
+  const beforeRemove: BeforeRemove = async (worktree) => {
+    const work: Promise<void>[] = [];
+
+    pi.events.emit("worktree:finishing", {
+      ...worktree,
+      waitFor: (job: Promise<void>) => work.push(job),
+    });
+    await Promise.allSettled(work);
+  };
+
+  const announce = (wt: EnsuredWorktree, spawned: boolean) => {
+    if (wt.newBranch)
+      pi.events.emit("worktree:created", { path: wt.path, branch: wt.branch, spawned });
+  };
 
   const queueMove = (move: PendingMove) => {
     if (pendingMove)
@@ -579,14 +625,14 @@ export default function (pi: ExtensionAPI) {
         const [first, second] = commandArgs.split(/\s+/);
 
         if (first === "done" && !second) {
-          moved = await finishWorktree(ctx, showRunning);
+          moved = await finishWorktree(ctx, showRunning, beforeRemove);
 
           return;
         }
 
         if (first === "done") {
           showRunning(`removing branch ${second} and its folder`);
-          const removed = await removeOtherWorktree(ctx.cwd, second);
+          const removed = await removeOtherWorktree(ctx.cwd, second, beforeRemove);
           ctx.ui.notify(removed);
 
           return;
@@ -598,6 +644,7 @@ export default function (pi: ExtensionAPI) {
         if (first) {
           showRunning(`preparing the worktree of ${first}`);
           const wt = await ensureWorktree(ctx.cwd, first, second);
+          announce(wt, false);
           report = wt.report && `${wt.report} `;
           target = wt;
         } else target = await pickWorktree(ctx);
@@ -710,6 +757,7 @@ export default function (pi: ExtensionAPI) {
         if (repo.worktrees.some((w) => w.home && w.branch === branch))
           throw new Error(`Branch ${branch} is the default branch. Spawn on another branch.`);
         const wt = await ensureWorktree(ctx.cwd, branch, base, signal);
+        announce(wt, true);
 
         const tab = await openTab(
           session,
@@ -726,6 +774,7 @@ export default function (pi: ExtensionAPI) {
       }
 
       const wt = await ensureWorktree(ctx.cwd, branch, base, signal);
+      announce(wt, false);
 
       if (wt.path === (await currentWorktree(ctx.cwd, signal)))
         return reply(`Session is already in ${wt.path}.`, {

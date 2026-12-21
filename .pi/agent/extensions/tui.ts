@@ -250,6 +250,7 @@ const STATUS_BADGES = [
   { key: "gws", color: rgbColor(66, 133, 244), tintsEditor: false },
   { key: "obsidian", color: rgbColor(124, 58, 237), tintsEditor: false },
   { key: "browser", color: rgbColor(45, 212, 191), tintsEditor: false },
+  { key: "memory", color: rgbColor(240, 136, 62), tintsEditor: false },
   { key: "poteto", color: rgbColor(177, 212, 228), tintsEditor: true },
 ];
 
