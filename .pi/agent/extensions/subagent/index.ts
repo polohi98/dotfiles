@@ -6,9 +6,11 @@ import { createInterface } from "node:readline";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { contentText, type JsonValue } from "@earendil-works/pi-ai";
 import {
+  formatSize,
   getAgentDir,
   getMarkdownTheme,
   parseFrontmatter,
+  truncateHead,
   type ExtensionAPI,
   type SessionEntry,
   type Theme,
@@ -280,22 +282,21 @@ function interruptedValue(run: RunEntry): Static<typeof RunValueSchema> {
 }
 
 function capReturnedOutput(text: string, id: string): string {
-  const bytes = Buffer.byteLength(text, "utf-8");
+  const cut = truncateHead(text, { maxBytes: MAX_OUTPUT_BYTES });
 
-  if (bytes <= MAX_OUTPUT_BYTES) return text;
-  const head = Buffer.from(text, "utf-8").subarray(0, MAX_OUTPUT_BYTES).toString("utf-8");
-  const shown = head.slice(0, Math.max(head.lastIndexOf("\n"), 0)) || head;
+  if (!cut.truncated) return text;
+  const shown = cut.firstLineExceedsLimit ? headTruncate(text, MAX_OUTPUT_BYTES) : cut.content;
   const file = path.join(os.tmpdir(), `pi-subagent-output-${id}.md`);
 
   try {
     fs.writeFileSync(file, text, { mode: 0o600 });
   } catch (err) {
-    return `${shown}\n\n[output cut at ${MAX_OUTPUT_BYTES / 1024} KB of ${Math.ceil(bytes / 1024)} KB, and the full text could not be saved: ${String(err)}]`;
+    return `${shown}\n\n[output cut at ${formatSize(MAX_OUTPUT_BYTES)} of ${formatSize(cut.totalBytes)}, and the full text could not be saved: ${String(err)}]`;
   }
 
-  const shownLines = shown.split("\n").length;
+  const shownLines = Math.max(cut.outputLines, 1);
 
-  return `${shown}\n\n[output cut at line ${shownLines} of ${text.split("\n").length}. The full ${Math.ceil(bytes / 1024)} KB is at ${file}. Read it with offset ${shownLines + 1} for the rest.]`;
+  return `${shown}\n\n[output cut at line ${shownLines} of ${cut.totalLines}. The full ${formatSize(cut.totalBytes)} is at ${file}. Read it with offset ${shownLines + 1} for the rest.]`;
 }
 
 function extractResultBlock(text: string, id: string) {

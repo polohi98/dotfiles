@@ -621,8 +621,7 @@ export class QuestionnaireSession {
   private runEffect(effect: Effect): void {
     switch (effect.kind) {
       case "set_input_buffer":
-        this.inlineInput.setValue("");
-        this.inlineInput.handleInput(`\x1b[200~${effect.value}\x1b[201~`);
+        this.inlineInput.setValue(effect.value);
 
         return;
       case "clear_input_buffer":

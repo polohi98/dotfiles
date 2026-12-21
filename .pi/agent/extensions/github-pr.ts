@@ -460,7 +460,10 @@ async function judge(
         },
         questions,
       },
-      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+      {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      sessionId: ctx.sessionManager.getSessionId(),
+    },
     );
   } catch (err) {
     return keepAll(`The review classifier failed (${String(err)})`);

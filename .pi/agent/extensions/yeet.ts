@@ -173,7 +173,8 @@ export default function (pi: ExtensionAPI) {
 
     showProgress(2);
 
-    const response = await sideChannelComplete(ctx, {
+    const response = await sideChannelComplete(pi, ctx, {
+      usageKind: "yeet",
       signal,
       systemPrompt: `
 Write a tiny Conventional Commits message for the diff. The code is the source of truth and the reader has it, so the message names the change and never describes the code.

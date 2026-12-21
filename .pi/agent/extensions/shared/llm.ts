@@ -1,8 +1,9 @@
 import { type Api, contentText, type Message, type Model } from "@earendil-works/pi-ai";
-import { BorderedLoader, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { BorderedLoader, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "./error";
 
 export interface SideChannelOpts {
+  usageKind: string;
   systemPrompt: string;
   messages: Message[];
   signal?: AbortSignal;
@@ -15,12 +16,13 @@ type SideChannelResult =
   | { ok: false; reason: "no-model" | "aborted" | "error"; error?: string };
 
 export async function sideChannelWithLoader(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   label: string,
   opts: Omit<SideChannelOpts, "signal">,
 ): Promise<string | null> {
   if (ctx.mode !== "tui") {
-    const r = await sideChannelComplete(ctx, opts);
+    const r = await sideChannelComplete(pi, ctx, opts);
 
     if (r.ok) return r.text;
 
@@ -33,7 +35,7 @@ export async function sideChannelWithLoader(
     const loader = new BorderedLoader(tui, theme, label);
     loader.onAbort = () => done(null);
     void (async () => {
-      const r = await sideChannelComplete(ctx, {
+      const r = await sideChannelComplete(pi, ctx, {
         ...opts,
         signal: loader.signal,
       });
@@ -52,6 +54,7 @@ export async function sideChannelWithLoader(
 }
 
 export async function sideChannelComplete(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   opts: SideChannelOpts,
 ): Promise<SideChannelResult> {
@@ -67,6 +70,13 @@ export async function sideChannelComplete(
         { signal: opts.signal },
       )
       .result();
+
+    pi.appendUsage({
+      kind: opts.usageKind,
+      provider: model.provider,
+      model: model.id,
+      usage: response.usage,
+    });
 
     if (response.stopReason === "aborted") {
       return { ok: false, reason: "aborted" };

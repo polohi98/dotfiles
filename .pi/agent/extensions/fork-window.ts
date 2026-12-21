@@ -1,17 +1,12 @@
 import { existsSync, rmSync } from "node:fs";
 import { basename } from "node:path";
-import type { UserMessage } from "@earendil-works/pi-ai";
+import { contentText } from "@earendil-works/pi-ai";
 import { SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { errorMessage } from "./shared/error";
 import { run } from "./shared/exec";
 import { forkName } from "./shared/fork-name";
-
-const userText = (content: UserMessage["content"]): string =>
-  Array.isArray(content)
-    ? content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")
-    : content;
 
 function parseJson<T extends TSchema>(schema: T, text: string): Static<T> | undefined {
   try {
@@ -70,7 +65,7 @@ export default function (pi: ExtensionAPI) {
 
     const draft =
       event.position === "before" && selected.type === "message" && selected.message.role === "user"
-        ? userText(selected.message.content)
+        ? contentText(selected.message.content, "")
         : undefined;
 
     const targetLeafId = draft === undefined ? selected.id : selected.parentId;

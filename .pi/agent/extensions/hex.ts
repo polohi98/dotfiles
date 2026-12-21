@@ -125,7 +125,8 @@ export default function (pi: ExtensionAPI) {
 
     step(1);
 
-    const reply = await sideChannelComplete(ctx, {
+    const reply = await sideChannelComplete(pi, ctx, {
+      usageKind: "hex",
       model,
       signal,
       systemPrompt: SYSTEM_PROMPT,

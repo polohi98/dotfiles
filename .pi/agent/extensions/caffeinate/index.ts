@@ -20,14 +20,7 @@ export default function (pi: ExtensionAPI) {
   let lidHoldDenied = false;
   let ticker: ReturnType<typeof setInterval> | null = null;
   let ctx: ExtensionContext | undefined;
-
-  execFile("networksetup", ["-listallhardwareports"], (_error, stdout) => {
-    wifiDevice = /Hardware Port: Wi-Fi\nDevice: (\S+)/.exec(stdout)?.[1];
-  });
-
-  spawn("/bin/sh", [LID_HOLD, "sweep"], { detached: true, stdio: "ignore" })
-    .on("error", () => {})
-    .unref();
+  let started = false;
 
   const onWifi = (): boolean =>
     wifiDevice !== undefined &&
@@ -155,6 +148,18 @@ export default function (pi: ExtensionAPI) {
     onActivity();
   });
   pi.on("agent_settled", endRun);
-  pi.on("session_start", endRun);
+  pi.on("session_start", () => {
+    endRun();
+
+    if (started) return;
+
+    started = true;
+    execFile("networksetup", ["-listallhardwareports"], (_error, stdout) => {
+      wifiDevice = /Hardware Port: Wi-Fi\nDevice: (\S+)/.exec(stdout)?.[1];
+    });
+    spawn("/bin/sh", [LID_HOLD, "sweep"], { detached: true, stdio: "ignore" })
+      .on("error", () => {})
+      .unref();
+  });
   pi.on("session_shutdown", endRun);
 }

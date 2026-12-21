@@ -702,7 +702,10 @@ async function scoreCandidates(
       },
       questions,
     },
-    { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+    {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      sessionId: ctx.sessionManager.getSessionId(),
+    },
   );
 
   if (result.stopReason !== "stop") return { scores: null, usage: result.usage };

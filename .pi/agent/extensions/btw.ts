@@ -1,4 +1,4 @@
-import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { type AssistantMessage, contentText } from "@earendil-works/pi-ai";
 import {
   convertToLlm,
   getMarkdownTheme,
@@ -20,23 +20,22 @@ const card = ({ question, answer }: Btw, theme: Theme) => {
   return box;
 };
 
-const answerText = (message: AssistantMessage) =>
-  message.content
-    .flatMap((c) => (c.type === "text" ? [c.text] : []))
-    .join("")
-    .trim();
+const answerText = (message: AssistantMessage) => contentText(message.content, "").trim();
 
 async function ask(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   question: string,
   signal: AbortSignal,
   onText: (text: string) => void,
 ): Promise<string> {
-  if (!ctx.model) throw new Error("no model selected");
+  const model = ctx.model;
+
+  if (!model) throw new Error("no model selected");
   const transcript = convertToLlm(ctx.sessionManager.buildSessionProjection().messages);
 
   const stream = ctx.modelRegistry.streamSimple(
-    ctx.model,
+    model,
     {
       systemPrompt: transcript[0]?.role === "system" ? undefined : ctx.getSystemPrompt(),
       messages: [
@@ -61,6 +60,7 @@ async function ask(
   }
 
   const result = await stream.result();
+  pi.appendUsage({ kind: "btw", provider: model.provider, model: model.id, usage: result.usage });
 
   if (result.stopReason === "error" || result.stopReason === "aborted") {
     throw new Error(result.errorMessage ?? result.stopReason);
@@ -95,7 +95,7 @@ export default function (pi: ExtensionAPI) {
     show("…");
 
     try {
-      const answer = await ask(ctx, question, controller.signal, show);
+      const answer = await ask(pi, ctx, question, controller.signal, show);
       pi.appendEntry<Btw>("btw", { question, answer });
 
       if (ctx.mode !== "tui") ctx.ui.notify(answer);

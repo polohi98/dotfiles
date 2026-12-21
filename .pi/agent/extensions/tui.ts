@@ -94,8 +94,8 @@ class EditorWithOverlay {
     return this.editor["autocompleteList"];
   }
 
-  get autocompleteMaxVisible(): number | undefined {
-    return this.editor["autocompleteMaxVisible"];
+  get autocompleteMaxVisible(): number {
+    return this.editor.getAutocompleteMaxVisible();
   }
 
   get focused(): boolean {
@@ -228,7 +228,7 @@ const syncOverlay = (editor: EditorWithOverlay, editorHeight: number) => {
   }
 
   s.opts.offsetY = -(1 + editorHeight);
-  s.opts.maxHeight = (editor.autocompleteMaxVisible ?? 5) + 1;
+  s.opts.maxHeight = editor.autocompleteMaxVisible + 1;
 
   if (isAutocompleteOpen(editor)) {
     if (!s.handle) s.handle = editor.tui.showOverlay(s.comp, s.opts);
@@ -420,12 +420,17 @@ const installRunHiding = (pi: ExtensionAPI, getTui: () => TUI | undefined) => {
 
 const installWorking = (pi: ExtensionAPI) => {
   let timer: ReturnType<typeof setInterval> | null = null;
+  let waitedMs = 0;
+  let promptStartedAt: number | null = null;
 
   const stop = () => {
     if (timer) {
       clearInterval(timer);
       timer = null;
     }
+
+    waitedMs = 0;
+    promptStartedAt = null;
   };
 
   const applyIndicator = (ctx: ExtensionContext) => {
@@ -447,7 +452,9 @@ const installWorking = (pi: ExtensionAPI) => {
     const started = Date.now();
 
     const tick = () => {
-      const s = Math.round((Date.now() - started) / 1000);
+      if (promptStartedAt !== null) return;
+
+      const s = Math.round((Date.now() - started - waitedMs) / 1000);
       ctx.ui.setWorkingMessage(
         `working · ${
           s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${(s % 60).toString().padStart(2, "0")}s`
@@ -458,6 +465,18 @@ const installWorking = (pi: ExtensionAPI) => {
     tick();
     timer = setInterval(tick, 1000);
     timer.unref();
+  });
+
+  pi.on("ui_prompt_start", async (_event, ctx) => {
+    if (!timer || promptStartedAt !== null) return;
+    promptStartedAt = Date.now();
+    ctx.ui.setWorkingMessage("waiting for you");
+  });
+
+  pi.on("ui_prompt_end", async () => {
+    if (promptStartedAt === null) return;
+    waitedMs += Date.now() - promptStartedAt;
+    promptStartedAt = null;
   });
 
   pi.on("agent_settled", async (_event, ctx) => {
@@ -483,10 +502,11 @@ interface StatusSource {
 const installFooter = (pi: ExtensionAPI, statuses: StatusSource) => {
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
-    ctx.ui.setFooter((_tui, theme, footerData) => {
+    ctx.ui.setFooter((tui, theme, footerData) => {
       statuses.read = () => footerData.getExtensionStatuses();
 
       return {
+        dispose: footerData.onBranchChange(() => tui.requestRender()),
         invalidate() {},
         render(width: number): string[] {
           const modelName = ctx.model?.id ?? "no-model";

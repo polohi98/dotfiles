@@ -160,6 +160,7 @@ export default function (pi: ExtensionAPI) {
       const wanted = await ctx.ui.confirm(
         "Log this work?",
         `Branch ${branch ?? candidate.branch} has no task. Create one from this session and close it?`,
+        { blockedKind: "question" },
       );
 
       if (!wanted) return;

@@ -47,6 +47,7 @@ function capTitle(title: string): string {
 }
 
 async function finalTitle(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   digest: string,
   reply: string,
@@ -56,7 +57,7 @@ async function finalTitle(
 
   if (fitsLimits(title)) return title;
 
-  const retry = await sideChannelComplete(ctx, {
+  const retry = await sideChannelComplete(pi, ctx, {
     ...nameRequest(
       ctx,
       `${digest}\n\nYour title "${title}" is too long. Name the same topic in ${MAX_WORDS} words or fewer, ${MAX_CHARS} characters at most.`,
@@ -161,6 +162,7 @@ function nameRequest(ctx: ExtensionContext, text: string): SideChannelOpts {
   const model = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-5");
 
   return {
+    usageKind: "auto-rename",
     systemPrompt: `You title coding-agent sessions with 2 to ${MAX_WORDS} words. Name the key topic: the one thing the whole session builds, fixes, or investigates, as it stands now. Requests come newest first, and each one weighs more than the ones after it. Read the latest request as a step in the earlier work. If it continues, narrows, or follows up on that work, name the work and use the latest request to make the title precise. Name only the subject of the latest request if it clearly leaves the earlier work for a new subject. The files edited most show where the work happens.
 
 Example: earlier "fix the retry in order sync", latest "stack this PR on top of #5584". Title: Order sync retry, because stacking the PR is a step in that work, not a new topic.
@@ -220,13 +222,13 @@ export default function (pi: ExtensionAPI) {
     try {
       const signal = AbortSignal.timeout(40_000);
 
-      const result = await sideChannelComplete(ctx, {
+      const result = await sideChannelComplete(pi, ctx, {
         ...nameRequest(ctx, digest),
         signal,
       });
 
       if (!result.ok) return;
-      const name = await finalTitle(ctx, digest, result.text, signal);
+      const name = await finalTitle(pi, ctx, digest, result.text, signal);
 
       if (!name) return;
 
@@ -305,10 +307,10 @@ export default function (pi: ExtensionAPI) {
       if (sessionFile) inFlight.add(sessionFile);
 
       try {
-        const reply = await sideChannelWithLoader(ctx, "Naming session", nameRequest(ctx, digest));
+        const reply = await sideChannelWithLoader(pi, ctx, "Naming session", nameRequest(ctx, digest));
 
         if (reply === null) return;
-        const name = await finalTitle(ctx, digest, reply);
+        const name = await finalTitle(pi, ctx, digest, reply);
 
         if (!name) {
           ctx.ui.notify("Model returned an empty name", "warning");
