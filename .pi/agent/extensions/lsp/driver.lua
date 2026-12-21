@@ -294,6 +294,10 @@ function M.diagnostics(files)
     end, 50)
     wait_progress_done(PROGRESS_TIMEOUT_MS)
     for _, b in ipairs(opened) do
+        if vim.api.nvim_buf_is_valid(b) and #vim.lsp.get_clients { bufnr = b } == 0 then
+            out.unattached = out.unattached or {}
+            table.insert(out.unattached, vim.api.nvim_buf_get_name(b))
+        end
         PiDaemon.pull_diagnostics(b)
         run_fast_lint(b)
     end

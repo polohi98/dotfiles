@@ -25,8 +25,11 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
+const CONTROL_CHARS = /[\p{Cc}\p{Cf}]/gu;
+
 function cleanTitle(raw: string): string {
   return (raw.trim().split("\n")[0] ?? "")
+    .replace(CONTROL_CHARS, " ")
     .replace(/^["'`*#\s]+|["'`*\s]+$/g, "")
     .replace(/[.!?,;:]+$/, "")
     .replace(/\s+/g, " ");
@@ -78,7 +81,9 @@ const retitle = (chunk: string, title: string) =>
     .map((part, i, parts) => {
       const start = part.indexOf(PI_TITLE_START);
 
-      return i < parts.length - 1 && start !== -1 ? `${part.slice(0, start)}\x1b]0;${title}` : part;
+      return i < parts.length - 1 && start !== -1
+        ? `${part.slice(0, start)}\x1b]0;${title.replace(CONTROL_CHARS, "")}`
+        : part;
     })
     .join(BEL);
 

@@ -108,7 +108,10 @@ async function listWorkspaceFiles(
 
 const HoverResult = Type.Object({ text: Type.Optional(Type.String()) });
 
-const DiagResult = Type.Object({ diagnostics: Type.Optional(Type.Array(Diag)) });
+const DiagResult = Type.Object({
+  diagnostics: Type.Optional(Type.Array(Diag)),
+  unattached: Type.Optional(Type.Array(Type.String())),
+});
 
 const DocResult = Type.Object({
   symbols: Type.Optional(
@@ -282,8 +285,12 @@ async function runDiagnostics(
     const warns = diags.filter((d) => d.severity === "warn").length;
 
     if (diags.length === 0) {
+      const unchecked = (res.unattached ?? []).map((file) => displayPath(file, cwd));
+
       return {
-        text: `${workspaceNote}No diagnostics ✓`,
+        text: unchecked.length
+          ? `${workspaceNote}No diagnostics, but no language server checked: ${unchecked.join(", ")}`
+          : `${workspaceNote}No diagnostics ✓`,
         details: { count: 0, errors: 0, warns: 0 },
       };
     }

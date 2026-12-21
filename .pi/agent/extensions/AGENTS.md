@@ -27,7 +27,7 @@ Before you change pi-native behavior, read the relevant docs in the installed `@
 
 - **`web-search.ts`** — searches or fetches web targets for external research, scoped by domain or recency, ranked and filtered for relevance, and returns GitHub links as local files, threads, or Actions logs, videos as transcripts, PDFs as text, and pages that block bots or need JavaScript as markdown.
 - **`lsp/`** — hover, file outlines, and rename, plus deterministic post-edit diagnostics and fixes. The agent's repair of those diagnostics stays in its context but out of the transcript, so the final answer stays last on screen.
-- **`github-pr.ts`** — fetches a PR's metadata, failing checks, review bodies and threads, or diff, and once the comments are fixed locally, closes the items the agent names plus the outdated threads and settled summaries a review classifier finds, and returns anything new, changed, or still open.
+- **`github-pr.ts`** — fetches a PR's metadata, failing checks with the log lines where each failed, review bodies and threads, or diff, and once the comments are fixed locally, closes the items the agent names plus the outdated threads and settled summaries a review classifier finds, and returns anything new, changed, or still open.
 - **`subagent/`** — delegates external research, read-only repo recon, or parallel review to an isolated agent. It runs in the foreground or background, returns compact structured results, shows each run's live status in pi without Rex status or notifications, delivers background results as a message, and adds each run's token cost to the session totals.
 - **`quiet-bash.ts`** — sends large `bash` output to a log, except output from commands that read files, diffs, or search hits, and the agent gets its start, its end, and the log path.
 - **`ask/`** — structured choices when a request needs clarification, under the agent's report of what it found, with the answers shown in the transcript in the same style as user messages.
@@ -55,7 +55,7 @@ Before you change pi-native behavior, read the relevant docs in the installed `@
 
 ### Outside pi
 
-- **`caffeinate/`** — keeps the Mac awake while the agent works and Wi-Fi is connected, even with the lid closed, for at most 100 minutes per run.
+- **`caffeinate/`** — keeps the Mac awake while the agent works and Wi-Fi is connected, even with the lid closed, for at most 100 minutes per run, and on `/sleep` locks the Mac with the display off while it stays awake, or sleeps it otherwise.
 - **`posthog.ts`** — sends model, token, cost, and latency metrics, plus which tools were offered and how each call was used and what it cost, to PostHog when `posthog.json` holds a token. It never sends prompts, outputs, or free-text tool arguments.
 - **`rex-bridge.ts`** — sends Nvim selections or diagnostics from the same Rex session to pi, and tells Nvim which file pi edited last.
 

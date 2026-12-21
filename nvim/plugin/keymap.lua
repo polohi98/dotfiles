@@ -52,5 +52,7 @@ toggle.map('<leader>td', {
     set = function(state) vim.diagnostic.enable(state) end,
 })
 
+vim.keymap.set('n', '<leader>tm', function() require('mdview').open() end, { desc = '[T]oggle [M]arkdown viewer' })
+
 vim.keymap.set('x', '<leader><leader>', function() require('pi').send_selection() end, { desc = 'Send selection to pi' })
 vim.keymap.set('n', '<leader>da', function() require('pi').send_diagnostics() end, { desc = '[D]iagnostic [A]sk pi' })

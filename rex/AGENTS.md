@@ -8,7 +8,7 @@
 - `PendingPRs`: the ⇧⌘S card of open PRs and branches without a PR.
 - `ClaudeUsage`: Claude 5h and 7d usage above the sidebar buttons.
 - `Toast`: a short in-app notice at Rex's notification position, for example after ⌘Y copies the pane directory.
-- `Mdview`: the markdown and HTML viewer that ⌃M opens in a Rex split, or ⌃⇧M in a floating pane. `Sources/Mdview/README.md` describes it.
+- `Mdview`: the markdown and HTML viewer that ⌃M opens in a Rex split, ⌃⇧M in a floating pane, or `<leader>tm` in nvim over the whole tab. `Sources/Mdview/README.md` describes it.
 
 ## Extensions use private Rex internals
 

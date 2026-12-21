@@ -679,49 +679,70 @@ const styleSpan = (span: Span, theme: PiTheme) => {
   }
 };
 
-// Pi's built-in Mermaid transformer leaves a diagram wider than the terminal as source, so redraw it narrower.
+// Pi's built-in Mermaid transformer leaves a diagram wider than the terminal as source with a warning line, so redraw it narrower and drop that line.
+const PI_TOO_WIDE_WARNING = "Mermaid diagram not rendered: needs";
+
 const installWideMermaid = (pi: ExtensionAPI) => {
   const parser = new Marked();
   let theme: PiTheme | undefined;
-  let mode = "off";
 
   pi.on("session_start", async (_event, ctx) => {
-    if (ctx.mode !== "tui") return;
-    theme = ctx.ui.theme;
-    mode = pi.getSettings().markdown?.mermaid ?? "streaming";
+    if (ctx.mode === "tui") theme = ctx.ui.theme;
   });
 
   pi.registerMarkdownTransformer(
     (markdown, context) => {
+      const mode = pi.getSettings().markdown?.mermaid ?? "streaming";
+
       if (!theme || mode === "off" || (context.isStreaming && mode !== "streaming"))
         return markdown;
       const activeTheme = theme;
+      const out: string[] = [];
+      let redrawn = false;
 
-      return parser
-        .lexer(markdown)
-        .map((token) => {
-          if (
-            token.type !== "code" ||
-            token.lang?.trim().split(/\s+/, 1)[0]?.toLowerCase() !== "mermaid"
-          )
-            return token.raw;
-          const art = render(token.text);
+      for (const token of parser.lexer(markdown)) {
+        if (
+          redrawn &&
+          token.type === "paragraph" &&
+          stripVTControlCharacters(token.raw).includes(PI_TOO_WIDE_WARNING)
+        ) {
+          redrawn = false;
+          continue;
+        }
 
-          if (
-            !art ||
-            art.width <= context.availableWidth ||
-            (!context.isStreaming && art.warnings.length > 0)
-          )
-            return token.raw;
-          const fitted = fitMermaid(token.text, context.availableWidth);
+        redrawn = false;
 
-          if (!fitted) return token.raw;
+        if (
+          token.type !== "code" ||
+          token.lang?.trim().split(/\s+/, 1)[0]?.toLowerCase() !== "mermaid"
+        ) {
+          out.push(token.raw);
+          continue;
+        }
 
-          return `${fitted.styled
+        const art = render(token.text);
+
+        const fitted =
+          art &&
+          art.width > context.availableWidth &&
+          (context.isStreaming || art.warnings.length === 0)
+            ? fitMermaid(token.text, context.availableWidth)
+            : undefined;
+
+        if (!fitted) {
+          out.push(token.raw);
+          continue;
+        }
+
+        redrawn = true;
+        out.push(
+          `${fitted.styled
             .map((row) => codeSpan(row.map((span) => styleSpan(span, activeTheme)).join("")))
-            .join("  \n")}\n`;
-        })
-        .join("");
+            .join("  \n")}\n`,
+        );
+      }
+
+      return out.join("");
     },
     { messageTypes: ["user", "assistant", "summary"] },
   );

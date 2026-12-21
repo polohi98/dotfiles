@@ -134,6 +134,7 @@ local function watch()
         local record = root_status()
         if not record then
             local result = take_result()
+            if result and result.state then return result end
             return { state = 'closed', output = result and result.output, usage = result and result.usage }
         end
         if record.state == 'blocked' then return { state = 'blocked', msg = record.msg, output = screen() } end

@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { networkInterfaces, userInfo } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { run } from "../shared/exec";
 
 const RENEW_MS = 20_000;
 const LID_HOLD = join(import.meta.dirname, "lid-hold.sh");
@@ -162,4 +163,16 @@ export default function (pi: ExtensionAPI) {
       .unref();
   });
   pi.on("session_shutdown", endRun);
+
+  // With SleepDisabled set, macOS greys out Apple menu > Sleep and refuses `pmset sleepnow`.
+  pi.registerCommand("sleep", {
+    description:
+      "Sleep the Mac. While an agent holds it awake, only lock and turn off the display so the agent keeps working",
+    handler: async (_args, commandCtx) => {
+      const held = /SleepDisabled\s+1/.test((await run("pmset", ["-g"])).stdout);
+      const { code, stderr } = await run("pmset", [held ? "displaysleepnow" : "sleepnow"]);
+
+      if (code !== 0) commandCtx.ui.notify(`sleep: ${stderr.trim()}`, "error");
+    },
+  });
 }

@@ -17,7 +17,6 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, sep as pathSep, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { stripVTControlCharacters } from "node:util";
 import type {
   ClassifierApi,
   ClassifierBoolQuestion,
@@ -32,6 +31,7 @@ import TurndownService from "turndown";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { extractText, getDocumentProxy, getMeta } from "unpdf";
+import { cleanActionsLog } from "./shared/actions-log";
 import { errorMessage } from "./shared/error";
 import type { Json } from "./shared/json";
 
@@ -1052,6 +1052,10 @@ async function fetchReadable(
 
   absolutizeUrls(document, finalUrl);
   const documentTitle = document.querySelector("title")?.textContent?.trim() ?? "";
+
+  if (res.headers.has("cf-mitigated") || /^just a moment/i.test(documentTitle))
+    throw new UnreadablePageError("bot check");
+
   // Readability mutates the document it parses, so the fallback works on a
   // second parse of the original HTML.
   const article = new Readability(document).parse();
@@ -1709,9 +1713,7 @@ async function fetchGitHubActions(
 
     return {
       title: `${ref.repo} job ${ref.job} log`,
-      content: stripVTControlCharacters(stdout)
-        .replace(/^\uFEFF/, "")
-        .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /gm, ""),
+      content: cleanActionsLog(stdout),
     };
   }
 
@@ -1930,7 +1932,7 @@ async function fetchOneCached(
 const nonEmptyText = Type.String({ minLength: 1 });
 
 function nonBlank(many: string[] | undefined, one: string | undefined) {
-  return (many ?? (one ? [one] : [])).filter((s) => s.trim().length > 0);
+  return [...new Set([...(many ?? []), ...(one ? [one] : [])])].filter((s) => s.trim().length > 0);
 }
 
 function missingInput(one: string, many: string) {
@@ -1978,7 +1980,6 @@ const searchParams = Type.Object({
   ),
   queries: Type.Optional(
     Type.Array(nonEmptyText, {
-      minItems: 1,
       description: "Varied queries for broad research.",
     }),
   ),
@@ -2011,7 +2012,6 @@ const fetchParams = Type.Object({
   ),
   urls: Type.Optional(
     Type.Array(nonEmptyText, {
-      minItems: 1,
       description: "URLs to fetch in one call.",
     }),
   ),

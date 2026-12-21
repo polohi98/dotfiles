@@ -1,6 +1,6 @@
 # mdview
 
-A read-only markdown and HTML viewer inside Rex. It uses the system WebKit, not a browser. ⌃M picks a markdown or HTML file under the focused pane's folder, newest first, and shows it in a split to the right. ⌃⇧M shows it in a floating pane. ⌃M in the viewer, `q`, or Escape close it. `rex do mdview path=FILE` skips the picker. The viewer shows the file in the dark Kanagawa Wave style of the blog at `/Users/polo/app/blog`, and redraws it when the file changes on disk, for example after you save it or an agent edits it.
+A read-only markdown and HTML viewer inside Rex. It uses the system WebKit, not a browser. ⌃M picks a markdown or HTML file under the focused pane's folder, newest first, and shows it in a split to the right. ⌃⇧M shows it in a floating pane. ⌃M in the viewer, `q`, or Escape close it. `rex do mdview path=FILE` skips the picker, and `full=true` covers the whole tab. In nvim, `<leader>tm` shows the current file over the whole tab (`nvim/lua/mdview.lua`). The viewer shows the file in the dark Kanagawa Wave style of the blog at `/Users/polo/app/blog`, and redraws it when the file changes on disk, for example after you save it or an agent edits it.
 
 The pane is a normal Rex pane, so you can move it, float it, zoom it, or close it with Rex. Rex has no custom block types, so the `mdview` action in `rex/init.lua` opens a terminal pane that only keeps a socket to this extension open, and the extension draws the viewer over that pane. It works in the Rex app on this Mac, with the extensions loaded by `just rex`.
 

@@ -66,7 +66,13 @@ async function ask(
     throw new Error(result.errorMessage ?? result.stopReason);
   }
 
-  return answerText(result) || "(no answer)";
+  const answer = answerText(result);
+
+  if (!answer && result.stopReason === "toolUse") {
+    throw new Error("the model called a tool instead of answering; ask again");
+  }
+
+  return answer || "(no answer)";
 }
 
 export default function (pi: ExtensionAPI) {

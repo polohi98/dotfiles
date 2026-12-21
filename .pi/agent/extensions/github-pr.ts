@@ -8,6 +8,7 @@ import type {
 import {
   formatSize,
   truncateHead,
+  truncateTail,
   type AgentToolResult,
   type ExtensionAPI,
   type ExtensionContext,
@@ -16,6 +17,7 @@ import {
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
+import { cleanActionsLog } from "./shared/actions-log";
 import { run } from "./shared/exec";
 import { customEntries } from "./shared/session";
 
@@ -23,6 +25,67 @@ const MAX_DIFF_BYTES = 48 * 1024;
 const MAX_REPORT_BYTES = 64 * 1024;
 const MAX_LISTED_FILES = 200;
 const NO_LINE_CAP = Number.MAX_SAFE_INTEGER;
+const ACTIONS_JOB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/\d+\/job\/(\d+)/;
+const FAILED_CHECK_STATES = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"];
+const MAX_CHECK_LOGS = 5;
+const CHECK_LOG_BUDGET_BYTES = 12 * 1024;
+const PASSING_CHECK_STATES = ["SUCCESS", "NEUTRAL", "SKIPPED", "SKIPPING"];
+
+function failureExcerpt(log: string, maxBytes: number): string | undefined {
+  const lines = cleanActionsLog(log).split("\n");
+  const lastError = lines.findLastIndex((line) => line.startsWith("##[error]"));
+
+  const end =
+    lastError === -1
+      ? lines.findIndex((line) => line.startsWith("Post job cleanup.")) - 1
+      : lastError;
+
+  if (end < 0) return undefined;
+
+  const stepStart = lines.findLastIndex((line, i) => i < end && line.startsWith("##[group]Run "));
+
+  const stepHeaderEnd =
+    stepStart === -1
+      ? -1
+      : lines.findIndex((line, i) => i > stepStart && i < end && line.startsWith("##[endgroup]"));
+
+  const tail = truncateTail(
+    lines
+      .slice(Math.max(stepStart, stepHeaderEnd) + 1, end + 1)
+      .filter((line) => !line.startsWith("##[debug]"))
+      .join("\n"),
+    { maxBytes },
+  );
+
+  return [
+    stepStart === -1 ? "" : `$ ${lines[stepStart]!.slice("##[group]Run ".length)}`,
+    tail.truncated ? "…" : "",
+    tail.content,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function failureLog(
+  url: string,
+  maxBytes: number,
+  signal: AbortSignal | undefined,
+  cwd: string,
+): Promise<string | undefined> {
+  const job = ACTIONS_JOB_URL.exec(url);
+
+  if (!job) return undefined;
+
+  const r = await run(
+    "gh",
+    ["api", "--allow-escape-sequences", `repos/${job[1]}/actions/jobs/${job[2]}/logs`],
+    signal,
+    cwd,
+    20_000,
+  );
+
+  return r.code === 0 ? failureExcerpt(r.stdout, maxBytes) : undefined;
+}
 
 function stripHtmlComments(s: string): string {
   return s
@@ -138,6 +201,9 @@ const PrView = Type.Object({
         context: Type.Optional(Type.String()),
         conclusion: Type.Optional(Type.String()),
         state: Type.Optional(Type.String()),
+        status: Type.Optional(Type.String()),
+        detailsUrl: Type.Optional(Type.String()),
+        targetUrl: Type.Optional(Type.String()),
       }),
     ),
     Type.Null(),
@@ -893,7 +959,16 @@ const outputSchema = Type.Object({
   url: Type.Optional(Type.String()),
   state: Type.Optional(Type.String()),
   failingChecks: Type.Optional(
-    Type.Array(Type.Object({ name: Type.String(), status: Type.String() })),
+    Type.Array(
+      Type.Object({
+        name: Type.String(),
+        status: Type.String(),
+        url: Type.Optional(Type.String()),
+        log: Type.Optional(
+          Type.String({ description: "The failed step's output up to its last error" }),
+        ),
+      }),
+    ),
   ),
   files: Type.Optional(
     Type.Array(
@@ -1009,7 +1084,7 @@ export default function (pi: ExtensionAPI) {
       return new Text(theme.fg("dim", `  ${result.details?.summary ?? "github_pr"}`), 0, 0);
     },
     description:
-      "Fetch a GitHub PR (URL or number) as markdown: metadata, description, changed files, failing checks, and unresolved review threads, including bot reviewers. Use instead of `gh pr view`. Pass `select` to fetch just one section, or `action: resolve` with the handles of the items you handled to close them on GitHub.",
+      "Fetch a GitHub PR (URL or number) as markdown: metadata, description, changed files, failing checks with the log lines where each failed, and unresolved review threads, including bot reviewers. Use instead of `gh pr view`. Pass `select` to fetch just one section, or `action: resolve` with the handles of the items you handled to close them on GitHub.",
     parameters: params,
     outputSchema,
     async execute(_id, a, signal, _onUpdate, ctx) {
@@ -1122,17 +1197,41 @@ export default function (pi: ExtensionAPI) {
       if (rollup.length) {
         const norm = rollup.map((c) => ({
           name: c.name || c.context || "check",
-          status: (c.conclusion || c.state || "").toUpperCase(),
+          status: (c.conclusion || c.state || c.status || "").toUpperCase(),
+          url: c.detailsUrl || c.targetUrl,
         }));
 
-        const bad = norm.filter(
-          (c) => !["SUCCESS", "NEUTRAL", "SKIPPED", "SKIPPING"].includes(c.status),
+        const bad = norm.filter((c) => !PASSING_CHECK_STATES.includes(c.status));
+
+        const withLogs = bad
+          .flatMap((check) =>
+            check.url && FAILED_CHECK_STATES.includes(check.status)
+              ? [{ check, url: check.url }]
+              : [],
+          )
+          .slice(0, MAX_CHECK_LOGS);
+
+        const logs = new Map(
+          await Promise.all(
+            withLogs.map(
+              async ({ check, url }) =>
+                [
+                  check,
+                  await failureLog(
+                    url,
+                    Math.floor(CHECK_LOG_BUDGET_BYTES / withLogs.length),
+                    signal,
+                    ctx.cwd,
+                  ),
+                ] as const,
+            ),
+          ),
         );
 
         const counts: Record<string, number> = {};
 
         for (const c of norm) counts[c.status] = (counts[c.status] || 0) + 1;
-        value.failingChecks = bad;
+        value.failingChecks = bad.map((c) => ({ ...c, log: logs.get(c) }));
         out.push(
           `\n## Checks (${Object.entries(counts)
             .map(([k, v]) => `${v} ${k.toLowerCase()}`)
@@ -1140,14 +1239,14 @@ export default function (pi: ExtensionAPI) {
         );
 
         if (bad.length) {
-          for (const c of bad) out.push(`- ⚠️ ${c.name}: ${c.status}`);
+          for (const c of bad) {
+            out.push(`- ⚠️ ${c.name}: ${c.status}${c.url ? ` ${c.url}` : ""}`);
+            const log = logs.get(c);
+
+            if (log) out.push("```text", log, "```");
+          }
         } else {
-          out.push(
-            `- all ${
-              norm.filter((c) => ["SUCCESS", "NEUTRAL", "SKIPPED", "SKIPPING"].includes(c.status))
-                .length
-            } passing/skipped`,
-          );
+          out.push(`- all ${norm.length} passing/skipped`);
         }
       }
 

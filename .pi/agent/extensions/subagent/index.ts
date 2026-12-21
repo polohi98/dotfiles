@@ -85,6 +85,7 @@ interface RunRecord {
   progress: Progress;
   settled?: Promise<void>;
   delivered?: boolean;
+  noticeSent?: boolean;
   stopped?: boolean;
   stallReportedFor?: string;
   usage?: ModelUsage[];
@@ -190,7 +191,12 @@ function flushNotices(): void {
 
   if (pending.length === 0) return;
 
-  for (const { kind, record } of pending) if (kind === "done") record.delivered = true;
+  for (const { kind, record } of pending)
+    if (kind === "done") {
+      record.delivered = true;
+      record.noticeSent = true;
+    }
+
   const finished = pending.filter(({ kind }) => kind === "done").length;
 
   const header =
@@ -217,6 +223,28 @@ function queueNotice(kind: Notice["kind"], record: RunRecord, stall?: string): v
   if (isWaitedOn(record.id) || record.sessionId !== sink.sessionId) return;
   delivery.pending.push({ kind, record, stall });
   delivery.timer ??= setTimeout(flushNotices, NOTICE_BATCH_MS);
+}
+
+// Esc clears pi's queues, including a notice steered into the aborted turn, so send it again.
+function requeueDroppedNotices(branch: readonly SessionEntry[]): void {
+  const landed = new Set(
+    branch.flatMap((entry) =>
+      entry.type === "custom_message" &&
+      entry.customType === NOTICE_TYPE &&
+      Array.isArray(entry.details)
+        ? entry.details.map((notice: Notice) => notice.progress.id)
+        : [],
+    ),
+  );
+
+  for (const record of runsStore.values()) {
+    if (!record.noticeSent || record.sessionId !== sink.sessionId) continue;
+    record.noticeSent = false;
+
+    if (landed.has(record.id)) continue;
+    record.delivered = false;
+    queueNotice("done", record);
+  }
 }
 
 function reportStall(record: RunRecord, activity: Activity): void {
@@ -1063,8 +1091,10 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_start", () => {
     sink.userAborted = false;
   });
-  pi.on("agent_settled", (event) => {
+  pi.on("agent_settled", (event, ctx) => {
     sink.userAborted = event.aborted;
+
+    if (event.aborted) requeueDroppedNotices(ctx.sessionManager.getBranch());
   });
   pi.registerMessageRenderer<Notice[]>(NOTICE_TYPE, (message, options, theme) => ({
     render: (width: number) => {

@@ -109,7 +109,7 @@ export default function (pi: ExtensionAPI) {
     const wtStatus = (await git("status", "--porcelain", "--", ".", ...EXCLUDE)).out;
 
     if (!wtStatus) {
-      const ahead = await git("rev-list", "--count", "@{upstream}..HEAD");
+      const ahead = await git("rev-list", "--count", "HEAD", "--not", "--remotes");
 
       if (ahead.ok && Number(ahead.out) > 0) {
         const subject = (await git("log", "-1", "--format=%s")).out;

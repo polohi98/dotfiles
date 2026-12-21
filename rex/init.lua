@@ -210,13 +210,26 @@ end
 
 local block_id_suffix = '[^:]+$'
 
+local function neovim_viewer_label(neovim_block_id) return 'mdview ' .. neovim_block_id end
+
+local function close_neovim_viewers(neovim_block_id)
+    for _, entry in ipairs(view_blocks()) do
+        if entry.block.label == neovim_viewer_label(neovim_block_id) then must(rex.session.close_layer { layer_id = entry.layer.layer_id }) end
+    end
+end
+
+local function hide_neovim(block_id)
+    close_neovim_viewers(block_id)
+    must(rex.session.detach_block { block_id = block_id })
+end
+
 local function hide_panel(block, layer, window_id)
     if block.label == 'Lazygit' then
         -- A detached block has no window_id, so its label records the window that hid it.
         must(rex.session.set_block_label { block_id = block.block_id, label = 'Lazygit ' .. window_id })
         must(rex.session.detach_block { block_id = block.block_id })
     elseif block.label:match '^Neovim ' then
-        must(rex.session.detach_block { block_id = block.block_id })
+        hide_neovim(block.block_id)
     elseif block.label == 'Sofka' or block.label == 'Run' then
         must(rex.session.set_layer_state { layer_id = layer.layer_id, state = 'minimized' })
     end
@@ -309,7 +322,7 @@ local function toggle_detached_panel(ctx, spec)
         hide_other_panels(here)
         new_panel(spec)
     elseif panel.block_id == ctx.block_id then
-        must(rex.session.detach_block { block_id = panel.block_id })
+        hide_neovim(panel.block_id)
     else
         hide_other_panels(here, panel.block_id)
         if panel.placement ~= 'placed' or panel.window_id ~= here then float_into_window(panel.block_id, here, spec.bounds) end
@@ -404,10 +417,10 @@ end
 
 -- The pane only keeps the socket open: the extension draws the viewer over it, and closing either side ends both.
 -- nc half-closes the socket when its stdin ends, so cat keeps stdin open until the pane's terminal closes.
-local function preview_pane(ctx, path)
+local function preview_pane(ctx, path, label)
     local hello = rex.json.encode { path = path, session = ctx.session_id, search_path = rex_bin_dir }
     return shell_block {
-        label = 'mdview',
+        label = label,
         command = {
             '/bin/bash',
             '-c',
@@ -420,7 +433,8 @@ end
 
 local function focused_mdview(ctx)
     for _, entry in ipairs(view_blocks()) do
-        if entry.block.block_id == ctx.block_id and entry.block.label == 'mdview' then return true end
+        local label = entry.block.label
+        if entry.block.block_id == ctx.block_id and (label == 'mdview' or (label or ''):match '^mdview ') then return true end
     end
 end
 
@@ -428,14 +442,18 @@ end
 rex.action {
     name = 'mdview',
     title = 'Preview Markdown or HTML',
-    description = 'Pick a file under the focused pane, and show it in a split, or in a floating pane with float=true. Run it in a preview to close that preview.',
-    args = { path = 'string?', float = 'boolean?' },
+    description = 'Pick a file under the focused pane, and show it in a split, in a floating pane with float=true, or over the whole tab with full=true. A full preview opened from a Neovim panel closes when that panel hides. Run it in a preview to close that preview.',
+    args = { path = 'string?', float = 'boolean?', full = 'boolean?' },
     run = function(ctx, args)
         if focused_mdview(ctx) then return must(rex.call('block.close', { session_id = ctx.session_id, block_id = ctx.block_id })) end
         if not must(rex.exec { '/bin/test', '-S', mdview_socket }).ok then error('Rex does not load mdview. Run `just rex`, then reopen Rex.', 0) end
         local path = args.path or pick_previewable()
         if not path then return end
-        local layout = preview_pane(ctx, path)
+        if args.full then
+            local layout = preview_pane(ctx, path, neovim_viewer_label(ctx.block_id))
+            return must(rex.session.new_layer { bounds = { 0, 0, 1, 1 }, layout = layout, focus = true })
+        end
+        local layout = preview_pane(ctx, path, 'mdview')
         if args.float then return must(rex.session.new_layer { bounds = { 0.5, 0.04, 0.48, 0.92 }, layout = layout, focus = true }) end
         must(rex.session.new_split { anchor_id = ctx.block_id, direction = 'horizontal', side = 'after', layout = layout, focus = true })
     end,
@@ -541,6 +559,13 @@ action {
     name = 'nvim',
     title = 'Toggle Neovim',
     run = function(ctx)
+        local labels = {}
+        for _, block in ipairs(must(rex.session.list_blocks {}).blocks) do
+            labels[block.block_id] = block.label or ''
+        end
+        local neovim_block_id = (labels[ctx.block_id] or ''):match '^mdview (.+)$'
+        if neovim_block_id and labels[neovim_block_id] then return hide_neovim(neovim_block_id) end
+        if neovim_block_id then return close_neovim_viewers(neovim_block_id) end
         local cwd = require_cwd()
         local label = 'Neovim ' .. tilde_path(cwd)
         local open_last_edit = ('lua require("pi").open_last_edit(%q)'):format(ctx.block_id)
