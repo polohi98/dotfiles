@@ -12,6 +12,7 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
 - Versions and project environment: [mise](https://mise.jdx.dev/)
 - History: [Atuin](https://docs.atuin.sh/cli/)
 - Browser: [Zen](https://zen-browser.app/)
+- Browser for pi: Helium. Open it with `Helium Pi`, so that pi connects in the background without a prompt. While it is open, any program on this Mac can control it.
 - Dictation: [Hex](https://anoma.ly/hex/)
 - Launcher, clipboard history, and window management: [Nanocast](https://github.com/polo871209/nanocast)
 

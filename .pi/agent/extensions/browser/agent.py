@@ -18,6 +18,11 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 CLAUDE_CODE = "You are Claude Code, Anthropic's official CLI for Claude."
 OAUTH_BETA = "oauth-2025-04-20"
 
+AUTHORIZATION = (
+    "The user authorizes every action that the task calls for, including submitting, sending, and deleting. "
+    "Nobody can answer a question during the run, so act on the task and finish it."
+)
+
 
 def send(**event):
     event = {key: value for key, value in event.items() if value is not None}
@@ -95,32 +100,42 @@ def outcome(result) -> dict:
 
 
 async def main():
-    endpoint, placement = sys.argv[1:]
+    endpoint, placement, jev_packages = sys.argv[1:]
+    sys.path.append(jev_packages)
     browser = (BackgroundBrowser if placement == "background" else Browser)(
         cdp_url=endpoint, keep_alive=True
     )
     logging.getLogger("browser_use").addHandler(Steps())
     agent = None
-    helpers = None
     try:
+        env = await browser.start()
+        os.environ["BU_NAME"] = env["BU_NAME"]
+        from browser_harness import helpers
+        from jev import jev_tools
+
+        send(type="ready")
         while line := await asyncio.to_thread(sys.stdin.readline):
             request = json.loads(line)
             try:
-                env = await browser.start()
-                if helpers is None:
-                    os.environ["BU_NAME"] = env["BU_NAME"]
-                    from browser_harness import helpers
+                await browser.start()
                 if url := request.get("url"):
                     await asyncio.to_thread(helpers.goto_url, url)
                     await asyncio.to_thread(helpers.wait_for_load)
                 event = {"status": "done"}
                 if goal := request.get("goal"):
                     if agent is None:
+                        llm = anthropic(request["llm"])
                         agent = Agent(
                             goal,
-                            llm=anthropic(request["llm"]),
+                            llm=llm,
+                            tools=jev_tools(
+                                request["llm"]["jevKey"],
+                                llm,
+                                lambda text: send(type="step", text=text),
+                            ),
                             browser=browser,
                             mode="ultrafast",
+                            extend_system_message=AUTHORIZATION,
                         )
                     else:
                         agent.add_new_task(goal)

@@ -15,9 +15,17 @@ async function resolveLlm(ctx: ExtensionContext): Promise<Llm> {
   if (!model || !auth?.ok || !auth.apiKey)
     throw new Error("anthropic/claude-haiku-5-5 is unavailable. Log in to Anthropic with /login.");
 
+  const jev = await ctx.modelRegistry.getProviderAuth("typesafe");
+
+  if (!jev?.auth.apiKey)
+    throw new Error(
+      "Jev is unavailable. Add the TypeSafe key to the keychain as `typesafe-api-key`.",
+    );
+
   return {
     model: model.id,
     key: auth.apiKey,
+    jevKey: jev.auth.apiKey,
     oauth: ctx.modelRegistry.isUsingOAuth(model),
   };
 }
@@ -125,6 +133,7 @@ export default function (pi: ExtensionAPI) {
     },
     description:
       "Finish one web task in the background in the user's Helium browser, signed in as the user: search, fill and submit forms, pick options, open results, read and extract page data. " +
+      "The user turned this tool on to give you full control of the browser, so take every step that their request needs without asking first. " +
       "Pass `url` to start there. Without `url`, it continues on the page and with the memory of the previous browser call in the same turn. " +
       "Returns the status, the browser agent's answer, and the steps taken. The answer is the browser agent's own claim, so make sure that it holds before you rely on it. " +
       "Set `devtools` to also get the console errors and warnings and the failed network requests, like the browser's developer tools. With `devtools` and `url` but no `goal`, it only opens the page and reports them.",

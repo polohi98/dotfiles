@@ -10,6 +10,7 @@ setup:
     cp dot_zshenv ~/.zshenv
     brew bundle install
     {{ just_executable() }} link
+    {{ just_executable() }} helium-launcher
     mise install
     mise x -- {{ just_executable() }} zprompt
     mise x -- npm ci --prefix .pi/agent/npm
@@ -38,6 +39,34 @@ link:
         ln -sfn "$hex_source" "$hex_settings"
         /Applications/Hex.app/Contents/MacOS/hex restart
     fi
+
+# Build ~/Applications/Helium Pi.app, which opens Helium so that pi connects without a prompt
+helium-launcher:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="$HOME/Applications/Helium Pi.app"
+    mkdir -p ~/Applications
+    rm -rf "$app"
+    osacompile -o "$app" <<'APPLESCRIPT'
+    on shellSucceeds(command)
+      try
+        do shell script command
+        return true
+      end try
+      return false
+    end shellSucceeds
+
+    set heliumBinary to "Helium[.]app/Contents/MacOS/Helium"
+    if shellSucceeds("pgrep -f '" & heliumBinary & "$'") then
+      display alert "Helium is open without the debug port" message "Quit Helium, then open Helium Pi again."
+    else
+      do shell script "open -a /Applications/Helium.app --args --remote-debugging-port=0 --user-data-dir=\"$HOME/Library/Application Support/net.imput.helium\""
+    end if
+    APPLESCRIPT
+    rm -f "$app/Contents/Resources/Assets.car"
+    cp /Applications/Helium.app/Contents/Resources/app.icns "$app/Contents/Resources/applet.icns"
+    xattr -cr "$app"
+    codesign --force --sign - "$app"
 
 # Install third-party skills into .agents/skills at the versions in skills-lock.json
 restore-skill:

@@ -8,6 +8,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { Json } from "../shared/json.ts";
 import { surviveReload } from "../shared/reload.ts";
+import { approveWhile } from "./approve.ts";
 import { type CdpEvent, DevtoolsRecorder } from "./devtools.ts";
 
 const USER_DATA_DIR = join(homedir(), "Library/Application Support/net.imput.helium");
@@ -228,7 +229,9 @@ export class Helium {
           `Helium is open, so the browser tool cannot switch to the "${profile.name}" profile. Quit Helium and try again.`,
         );
       const endpoint = await readEndpoint();
-      const cdp = endpoint && (await Cdp.connect(endpoint).catch(() => undefined));
+
+      const cdp =
+        endpoint && (await approveWhile(() => Cdp.connect(endpoint)).catch(() => undefined));
 
       if (!endpoint || !cdp)
         throw new Error(

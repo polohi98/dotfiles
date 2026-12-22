@@ -1,16 +1,19 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
+import { globSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
+import { approveWhile } from "./approve.ts";
 
 export interface Llm {
   model: string;
   key: string;
   oauth: boolean;
+  jevKey: string;
 }
 
 const OutcomeFields = {
@@ -26,6 +29,7 @@ const Outcome = Type.Object(OutcomeFields);
 export type Outcome = Static<typeof Outcome>;
 
 const Event = Type.Union([
+  Type.Object({ type: Type.Literal("ready") }),
   Type.Object({ type: Type.Literal("step"), text: Type.String() }),
   Type.Object({ type: Type.Literal("result"), ...OutcomeFields }),
 ]);
@@ -41,6 +45,7 @@ export class BrowserUse {
   private waiter: Waiter | undefined;
   private readonly stderr: string[] = [];
   private exited = false;
+  private readonly ready = Promise.withResolvers<void>();
 
   private constructor(private readonly child: ChildProcessWithoutNullStreams) {
     createInterface({ input: child.stdout }).on("line", (line) => {
@@ -56,7 +61,8 @@ export class BrowserUse {
         return;
       }
 
-      if (event.type === "step") this.waiter?.onStep(event.text);
+      if (event.type === "ready") this.ready.resolve();
+      else if (event.type === "step") this.waiter?.onStep(event.text);
       else {
         const { type: _, ...outcome } = event;
         this.settle((waiter) => waiter.resolve(outcome));
@@ -69,10 +75,10 @@ export class BrowserUse {
     });
 
     const fail = (reason: string) => {
+      const error = new Error(`browser-use ${reason}.\n${this.stderr.join("\n")}`);
       this.exited = true;
-      this.settle((waiter) =>
-        waiter.reject(new Error(`browser-use ${reason}.\n${this.stderr.join("\n")}`)),
-      );
+      this.ready.reject(error);
+      this.settle((waiter) => waiter.reject(error));
     };
 
     child.once("exit", (code, signal) => fail(`exited with ${signal ?? `code ${code}`}`));
@@ -85,13 +91,37 @@ export class BrowserUse {
       throw new Error("browser-use is not installed. Run `mise install pipx:browser-use`.");
     });
 
-    return new BrowserUse(
-      spawn(
-        join(install.stdout.trim(), "browser-use/bin/python"),
-        [join(import.meta.dirname, "agent.py"), endpoint, background ? "background" : "visible"],
-        { env: { ...process.env, ANONYMIZED_TELEMETRY: "false" } },
-      ),
+    const uvTools = await promisify(execFile)("uv", ["tool", "dir"]);
+
+    const [jevPackages] = globSync(
+      join(uvTools.stdout.trim(), "jev-ultrafast/lib/python*/site-packages"),
     );
+
+    if (!jevPackages)
+      throw new Error(
+        "Jev is not installed. Run `uv tool install git+https://github.com/browser-use/jev-ultrafast.git`.",
+      );
+
+    const connect = async () => {
+      const browserUse = new BrowserUse(
+        spawn(
+          join(install.stdout.trim(), "browser-use/bin/python"),
+          [
+            join(import.meta.dirname, "agent.py"),
+            endpoint,
+            background ? "background" : "visible",
+            jevPackages,
+          ],
+          { env: { ...process.env, ANONYMIZED_TELEMETRY: "false" } },
+        ),
+      );
+
+      await browserUse.ready.promise;
+
+      return browserUse;
+    };
+
+    return background ? approveWhile(connect) : connect();
   }
 
   get alive() {
