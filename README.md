@@ -13,7 +13,6 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
 - History: [Atuin](https://docs.atuin.sh/cli/)
 - Browser: [Zen](https://zen-browser.app/)
 - Browser for pi: Helium. Open it with `Helium Pi`, so that pi connects in the background without a prompt. While it is open, any program on this Mac can control it.
-- Dictation: [Hex](https://anoma.ly/hex/)
 - Launcher, clipboard history, and window management: [Nanocast](https://github.com/polo871209/nanocast)
 
 ## Set up a new Mac
@@ -29,17 +28,15 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
    exec zsh -l
    ```
 
-2. Open Hex and finish its onboarding. Then run `just link` again to link the Hex settings.
+2. Open Zen once, so that it creates its profile. Then run `./zen-browser/install.sh`.
 
-3. Open Zen once, so that it creates its profile. Then run `./zen-browser/install.sh`.
-
-4. Set up Atuin:
+3. Set up Atuin:
 
    ```bash
    atuin setup
    ```
 
-5. Open Rex. In a Rex terminal, run:
+4. Open Rex. In a Rex terminal, run:
 
    ```bash
    rex terminfo setup
@@ -48,7 +45,7 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
 
    `just rex-settings-load` restarts Rex with the settings in [rex/settings.json](rex/settings.json), such as the font, theme, and compact layout. After you change a Rex setting, run `just rex-settings-save` and commit the file. It saves only the settings that the file already lists, and it names any other new Rex setting so that you can add it.
 
-6. Set up GitHub over SSH. When `gh auth login` asks, upload the new key. Then install the agent skills:
+5. Set up GitHub over SSH. When `gh auth login` asks, upload the new key. Then install the agent skills:
 
    ```bash
    ssh-keygen -t ed25519
@@ -57,7 +54,7 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
    just restore-skill
    ```
 
-7. Add the TypeSafe API key to the login keychain:
+6. Add the TypeSafe API key to the login keychain:
 
    ```bash
    security add-generic-password -a "$USER" -s typesafe-api-key -U -w

@@ -49,7 +49,6 @@ Before you change pi-native behavior, read the relevant docs in the installed `@
 - **`fork-window.ts`** — on `/fork` or `/clone` in Rex, continues the conversation in a new Rex window right after this one, while this pane keeps the original.
 - **`runbook/`** — shows commands the user must run, under the agent's report of what they do and why, as steps they can run in pi and answer prompts for, paste into a Rex terminal block, or copy. It hands failed output back to the agent for a fix in place, and reports on the next turn which steps ran and how they ended.
 - **`copy.ts`** — copies a code block from the last response or the whole session transcript, from a command, a shortcut, or a link under each code block.
-- **`hex.ts`** — on `/hex` with an optional hint, teaches Hex dictation the names it misheard in recent dictations, in the background and outside the agent's context.
 - **`usage.ts`** — reports Claude Pro/Max usage and quota reset times.
 - **`auto-rename.ts`** — titles each session from its requests, weighted toward the latest one, and shows the title on the Rex tab. A name the user set is kept.
 

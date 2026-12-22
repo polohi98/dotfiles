@@ -22,11 +22,6 @@ rex/terminfo-hosts
 
 zprompt/target/
 
-# Hex regenerates these on update
-hex/AGENTS.md
-hex/hex.d.ts
-hex/tsconfig.json
-
 # OpenLogi keeps sockets, locks, and backups next to its config when stow links the whole directory
 openlogi/*
 !openlogi/config.toml

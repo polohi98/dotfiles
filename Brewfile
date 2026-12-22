@@ -1,4 +1,3 @@
-tap "anomalyco/tap"
 tap "crmne/tap", trusted: true
 tap "polo871209/nanocast", "https://github.com/polo871209/nanocast", trusted: true
 brew "git"
@@ -13,7 +12,6 @@ cask "dbeaver-community"
 cask "gcloud-cli"
 cask "google-drive"
 cask "helium-browser"
-cask "anomalyco/tap/hex", trusted: true
 cask "lark"
 cask "microsoft-teams"
 cask "polo871209/nanocast/nanocast"

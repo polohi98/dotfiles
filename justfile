@@ -20,7 +20,7 @@ setup:
     sudo visudo -cf "$TMPDIR/pi-caffeinate"
     sudo install -m 440 -o root -g wheel "$TMPDIR/pi-caffeinate" /etc/sudoers.d/pi-caffeinate
 
-# Stow, link global skills, and link Hex settings.json
+# Stow, and link the pi and Atuin configs
 link:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -30,15 +30,6 @@ link:
     # atuin reads ~/.atuin/config.toml first, and writes its example config there whenever no config exists.
     mkdir -p ~/.atuin
     ln -sfn {{dotfiles}}/atuin/config.toml ~/.atuin/config.toml
-    hex_settings="$HOME/Library/Application Support/hex/settings.json"
-    hex_source="{{dotfiles}}/hex/settings.json"
-    # Hex skips onboarding (permissions, model download) when settings.json already exists.
-    if [[ ! -f "$HOME/Library/Application Support/hex/onboarding-complete" ]]; then
-        echo "Skipped Hex: open Hex, finish onboarding, then run just link again"
-    elif [[ "$(readlink "$hex_settings")" != "$hex_source" ]]; then
-        ln -sfn "$hex_source" "$hex_settings"
-        /Applications/Hex.app/Contents/MacOS/hex restart
-    fi
 
 # Build ~/Applications/Helium Pi.app, which opens Helium so that pi connects without a prompt
 helium-launcher:
