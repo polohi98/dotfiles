@@ -5,10 +5,11 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { attach, type NeovimClient } from "neovim";
 import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
+import type { Json } from "../shared/json";
 import { surviveReload } from "../shared/reload";
+import { NvimClient } from "./rpc";
 
 const DRIVER_PATH = path.join(import.meta.dirname, "driver.lua");
 const LOG_FILE = path.join(os.tmpdir(), "pi-lsp.log");
@@ -28,11 +29,9 @@ const log = (msg: string) => {
 
 type ProgressFn = (text: string) => void;
 
-export type DriverArgs = NonNullable<Parameters<NeovimClient["lua"]>[1]>;
+export type DriverArgs = readonly Json[];
 
-type LuaValue = Awaited<ReturnType<NeovimClient["lua"]>>;
-
-const decode = <S extends TSchema>(schema: S, value: LuaValue | null): Static<S> => {
+const decode = <S extends TSchema>(schema: S, value: Json): Static<S> => {
   if (Value.Check(schema, value)) return value;
 
   throw new Error(`nvim returned an unexpected value: ${JSON.stringify(value)?.slice(0, 200)}`);
@@ -40,7 +39,7 @@ const decode = <S extends TSchema>(schema: S, value: LuaValue | null): Static<S>
 
 interface NvimSession {
   socket: net.Socket;
-  client: NeovimClient;
+  client: NvimClient;
   epoch: string;
   dead: boolean;
 }
@@ -108,17 +107,11 @@ const abortLane = (lane: Lane): void => {
 };
 
 const openSession = async (lane: Lane, socket: net.Socket): Promise<NvimSession> => {
-  const client = attach({ reader: socket, writer: socket });
-  client.setClientInfo(
-    "pi-lsp",
-    {},
-    "remote",
-    {},
-    {
-      pid: String(process.pid),
-      lane,
-    },
-  );
+  const client = new NvimClient(socket);
+  await client.request("nvim_set_client_info", "pi-lsp", {}, "remote", {}, {
+    pid: String(process.pid),
+    lane,
+  });
 
   const session: NvimSession = {
     socket,
@@ -276,14 +269,7 @@ const dropLane = (lane: Lane): void => {
   sessions[lane] = null;
   abortLane(lane);
 
-  try {
-    // end(), not destroy(): the msgpack decoder the client wraps around this
-    // socket rejects with ERR_STREAM_PREMATURE_CLOSE on an abrupt teardown,
-    // and nothing in the library catches it — an unhandled rejection that
-    // takes the whole pi process down on shutdown. A FIN reads as clean EOF.
-    session.socket.end();
-    setTimeout(() => session.socket.destroy(), 500).unref();
-  } catch {}
+  session.socket.destroy();
 };
 
 export const disconnectNvim = (): void => {
@@ -322,7 +308,7 @@ export const restartDaemons = async (): Promise<boolean> => {
     let client = sessions[lane]?.client ?? null;
     const adhoc = client ? null : await connect(lane);
 
-    if (adhoc) client = attach({ reader: adhoc, writer: adhoc });
+    if (adhoc) client = new NvimClient(adhoc);
 
     if (!client) continue;
     killed = true;
@@ -332,9 +318,9 @@ export const restartDaemons = async (): Promise<boolean> => {
       await withTimeout(client.lua("return vim.uv.os_getpid()", []), 1_000),
     );
 
-    await withTimeout(client.command("qall!"), 500);
+    await withTimeout(client.request("nvim_command", "qall!"), 500);
     dropLane(lane);
-    adhoc?.end();
+    adhoc?.destroy();
 
     if (pid) {
       for (let i = 0; i < 20 && alive(pid); i++) await sleep(100);
@@ -377,11 +363,11 @@ const abortReason = (signal: AbortSignal): Error =>
   signal.reason instanceof Error ? signal.reason : new Error("aborted");
 
 const callGuarded = async (
-  client: NeovimClient,
+  client: NvimClient,
   code: string,
   args: DriverArgs,
   signal: AbortSignal,
-): Promise<LuaValue> => {
+): Promise<Json> => {
   for (;;) {
     if (signal.aborted) throw abortReason(signal);
     const res = await client.lua(guarded(code), args);

@@ -60,7 +60,7 @@ Before you change pi-native behavior, read the relevant docs in the installed `@
 
 ### TUI
 
-- **`tui.ts`** — compact interface with session state, Mermaid diagrams fitted to the terminal width, and clicks on `pi-` links routed to other extensions.
+- **`tui.ts`** — compact interface with session state, Mermaid diagrams fitted to the terminal width, and clicks on links between extensions routed to the extension that owns them.
 
 ## Layout
 

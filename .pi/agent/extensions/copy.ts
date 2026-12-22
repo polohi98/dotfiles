@@ -8,7 +8,7 @@ import {
 import { errorMessage } from "./shared/error";
 import { preview } from "./shared/format";
 import { icon } from "./shared/icons";
-import { LINK_OPEN, LINK_READY } from "./shared/link";
+import { LINK_OPEN, LINK_ORIGIN, LINK_READY } from "./shared/link";
 
 type Fence = {
   indent: string;
@@ -22,7 +22,7 @@ type Fence = {
 
 type TextMessage = { role: "user" | "assistant"; text: string };
 
-const COPY_LINK = /^pi-copy:(\w+)$/;
+const COPY_LINK = `${LINK_ORIGIN}copy/`;
 
 const parseFences = (lines: string[]): Fence[] => {
   const fences: Fence[] = [];
@@ -167,10 +167,8 @@ export default function (pi: ExtensionAPI) {
     linksReady = true;
   });
   pi.events.on(LINK_OPEN, (url) => {
-    const key = typeof url === "string" && COPY_LINK.exec(url)?.[1];
-
-    if (!key || !currentCtx) return;
-    const code = blocks.get(key);
+    if (typeof url !== "string" || !url.startsWith(COPY_LINK) || !currentCtx) return;
+    const code = blocks.get(url.slice(COPY_LINK.length));
 
     if (code === undefined)
       currentCtx.ui.notify("That code block is no longer on screen", "warning");
@@ -195,7 +193,7 @@ export default function (pi: ExtensionAPI) {
         blocks.set(key, fence.code);
         out.push(
           ...lines.slice(cursor, fence.end + 1),
-          `${fence.indent}[${icon.contentCopy} copy](pi-copy:${key})`,
+          `${fence.indent}[${icon.contentCopy} copy](${COPY_LINK}${key})`,
         );
         cursor = fence.end + 1;
 

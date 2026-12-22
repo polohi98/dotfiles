@@ -9,13 +9,15 @@
 ---@field bg string?
 ---@field href string?
 ---@field copy string? text that a click copies
+---@field open string? Mermaid source that a click opens in the browser
+---@field toggle { key: integer, open: boolean }? details block that a click opens or closes
 ---@field source markdown.Span? span that this piece was cut from
 
 ---@class markdown.Line: { [integer]: markdown.Span }
 ---@field first integer? first source line
 ---@field last integer? last source line
 ---@field gap boolean?
----@field id string?
+---@field ids string[]?
 ---@field anchor table? heading block
 
 local M = {}
@@ -23,6 +25,7 @@ local M = {}
 local color = {
     bg = '#1f1f28',
     bg_soft = '#2a2a37',
+    bg_code = '#363646',
     bg_alt = '#16161d',
     fg = '#dcd7ba',
     fg_dim = '#c8c093',
@@ -38,11 +41,17 @@ local color = {
 M.color = color
 
 local alerts = {
-    NOTE = { 'Note', color.accent },
-    TIP = { 'Tip', color.green },
-    IMPORTANT = { 'Important', color.violet },
-    WARNING = { 'Warning', color.warn },
-    CAUTION = { 'Caution', color.error },
+    NOTE = { '\239\145\137', 'Note', color.accent },
+    TIP = { '\239\144\128', 'Tip', color.green },
+    IMPORTANT = { '\239\148\138', 'Important', color.violet },
+    WARNING = { '\239\144\161', 'Warning', color.warn },
+    CAUTION = { '\239\145\174', 'Caution', color.error },
+}
+
+local icons = {
+    copy = '\239\146\187',
+    browser = '\239\145\165',
+    image = '\239\147\165',
 }
 
 local entities = {
@@ -125,7 +134,26 @@ local emphasis = {
     ['*'] = { italic = true },
     ['_'] = { italic = true },
     ['~~'] = { strike = true },
+    ['~'] = { strike = true },
 }
+
+local code_style = { code = true, bg = color.bg_code }
+
+local tag_styles = {
+    b = emphasis['**'],
+    strong = emphasis['**'],
+    i = emphasis['*'],
+    em = emphasis['*'],
+    s = emphasis['~'],
+    del = emphasis['~'],
+    ins = { underline = true },
+    u = { underline = true },
+    code = code_style,
+    kbd = code_style,
+    mark = { fg = color.bg, bg = color.warn },
+}
+
+local block_tags = { p = true, div = true, center = true, details = true, h1 = true, h2 = true, h3 = true, h4 = true, h5 = true, h6 = true }
 
 local function link_style(href) return { href = href, fg = color.link, underline = true } end
 
@@ -147,6 +175,12 @@ local function superscript(number)
 end
 
 local parse_inline
+
+local function image_span(attributes, src, alt)
+    return with(attributes, { href = attributes.href or src, fg = color.link, text = icons.image .. '\194\160' .. (alt ~= '' and alt or src) })
+end
+
+local function tag_attribute(tag, name) return tag:match('%s' .. name .. '%s*=%s*"([^"]*)"') or tag:match('%s' .. name .. "%s*=%s*'([^']*)'") end
 
 local function parse_link(text, at, attributes, refs, out)
     local image = text:sub(at, at) == '!'
@@ -174,14 +208,16 @@ local function parse_link(text, at, attributes, refs, out)
     end
     if not href then return end
     if image then
-        out[#out + 1] = with(attributes, with(link_style(attributes.href or href), { text = '[image: ' .. (label ~= '' and label or href) .. ']' }))
+        out[#out + 1] = image_span(attributes, href, label)
     else
         parse_inline(label, with(attributes, link_style(href)), refs, out)
     end
     return stop + 1
 end
 
-local function parse_tag(text, at, attributes, out)
+local function parse_tag(text, at, attributes, refs, out, opened)
+    local _, comment_end = text:find('^<!%-%-.-%-%->', at)
+    if comment_end then return comment_end + 1, attributes end
     local url = text:match('^<(%a[%w+.-]*:[^%s<>]*)>', at) or text:match('^<([^%s<>@]+@[^%s<>]+)>', at)
     if url then
         out[#out + 1] = with(attributes, with(link_style(url:find(':', 1, true) and url or 'mailto:' .. url), { text = url }))
@@ -190,25 +226,33 @@ local function parse_tag(text, at, attributes, out)
     local tag = text:match('^</?%a[^<>]*>', at)
     if not tag then return end
     local name = tag:match('^</?(%a%w*)'):lower()
+    local stop = at + #tag
+    if tag:sub(2, 2) == '/' then
+        local outer = opened[#opened]
+        if outer and outer.name == name then
+            attributes = outer.attributes
+            opened[#opened] = nil
+        end
+        return stop, attributes
+    end
+    local id = tag_attribute(tag, 'id') or name == 'a' and tag_attribute(tag, 'name')
+    if id then refs.ids[#refs.ids + 1] = id end
     if name == 'br' then
         out[#out + 1] = { text = '\n' }
     elseif name == 'img' then
-        local src = tag:match 'src%s*=%s*["\']([^"\']*)'
-        local alt = tag:match 'alt%s*=%s*["\']([^"\']+)' or src
-        if src then out[#out + 1] = with(attributes, with(link_style(attributes.href or src), { text = '[image: ' .. alt .. ']' })) end
-    elseif name == 'a' then
-        local href = tag:match 'href%s*=%s*["\']([^"\']*)'
-        attributes = with(attributes, href and link_style(href) or {})
-        if not href then
-            attributes.href, attributes.fg, attributes.underline = nil, nil, nil
-        end
+        local src = tag_attribute(tag, 'src')
+        if src then out[#out + 1] = image_span(attributes, src, tag_attribute(tag, 'alt') or '') end
+    elseif name == 'a' or tag_styles[name] then
+        opened[#opened + 1] = { name = name, attributes = attributes }
+        local href = name == 'a' and tag_attribute(tag, 'href')
+        attributes = with(attributes, href and link_style(href) or tag_styles[name] or {})
     end
-    return at + #tag, attributes
+    return stop, attributes
 end
 
 function parse_inline(text, attributes, refs, out)
     out = out or {}
-    local pending = {}
+    local pending, opened = {}, {}
     local function flush()
         if #pending == 0 then return end
         out[#out + 1] = with(attributes, { text = (table.concat(pending):gsub('(&(#?%w+);)', decode_entity)) })
@@ -240,7 +284,7 @@ function parse_inline(text, attributes, refs, out)
             if open then
                 flush()
                 local code = text:sub(from, open - 1):gsub('\n', ' ')
-                out[#out + 1] = with(attributes, { text = code:match '^ (.*%S.*) $' or code, code = true, fg = color.green, bg = color.bg_alt })
+                out[#out + 1] = with(attributes, with(code_style, { text = code:match '^ (.*%S.*) $' or code }))
                 next_i = close + 1
             else
                 pending[#pending + 1] = ticks
@@ -254,7 +298,7 @@ function parse_inline(text, attributes, refs, out)
         elseif char == '<' then
             flush()
             local changed
-            next_i, changed = parse_tag(text, i, attributes, out)
+            next_i, changed = parse_tag(text, i, attributes, refs, out, opened)
             attributes = changed or attributes
         elseif char == '*' or char == '_' or char == '~' then
             local run = text:match('^%' .. char .. '+', i)
@@ -329,8 +373,19 @@ local function list_marker(text)
     }
 end
 
+local function html_tag(text)
+    local name = (text:match '^ ? ? ?</?(%a%w*)%f[^%w-]' or ''):lower()
+    return block_tags[name] and name
+end
+
 local function starts_block(text)
-    return text:match '^ ? ? ?#+ ' or text:match '^ ? ? ?>' or text:match '^ ? ? ?```' or text:match '^ ? ? ?~~~' or text:match '^ ? ? ?<!%-%-' or is_rule(text)
+    return html_tag(text)
+        or text:match '^ ? ? ?#+ '
+        or text:match '^ ? ? ?>'
+        or text:match '^ ? ? ?```'
+        or text:match '^ ? ? ?~~~'
+        or text:match '^ ? ? ?<!%-%-'
+        or is_rule(text)
 end
 
 local function interrupts_paragraph(text)
@@ -348,14 +403,31 @@ local function table_cells(text)
     return cells
 end
 
-local function table_columns(header, delimiter)
+local function table_alignments(header, delimiter)
     if not header:find('|', 1, true) or not delimiter:match '^[%s|:-]+$' or not delimiter:find('-', 1, true) then return end
-    local cells = table_cells(delimiter)
-    for _, cell in ipairs(cells) do
-        if not cell:match '^:?%-+:?$' then return end
+    local alignments = {}
+    for column, cell in ipairs(table_cells(delimiter)) do
+        local left, right = cell:match '^(:?)%-+(:?)$'
+        if not left then return end
+        alignments[column] = right == '' and (left == ':' and 'left' or '') or left == ':' and 'center' or 'right'
     end
-    return #cells == #table_cells(header) and #cells
+    return #alignments == #table_cells(header) and alignments
 end
+
+local function find_close(text, name, from)
+    local depth = 1
+    while true do
+        local first, last, slash, tag = text:find('<(/?)(%a%w*)[^<>]*>', from)
+        if not first then return end
+        if tag:lower() == name then depth = depth + (slash == '/' and -1 or 1) end
+        if depth == 0 then return first, last end
+        from = last + 1
+    end
+end
+
+local function newlines(text) return select(2, text:gsub('\n', '')) end
+
+local function trim(text) return text:match '^%s*(.-)%s*$' end
 
 local function indent_of(text) return #text:match '^ *' end
 
@@ -363,6 +435,9 @@ local function parse_blocks(lines, refs)
     local blocks, i = {}, 1
     local function add(block, first, last)
         block.first, block.last = lines[first].n, lines[last].n
+        if #refs.ids > 0 then
+            block.ids, refs.ids = refs.ids, {}
+        end
         blocks[#blocks + 1] = block
     end
 
@@ -403,6 +478,65 @@ local function parse_blocks(lines, refs)
             i = i + 1
         end
         i = i + 1
+        return true
+    end
+
+    local function html()
+        local name = html_tag(lines[i].text)
+        if not name then return end
+        local start, parts = i, {}
+        for index = start, #lines do
+            parts[#parts + 1] = lines[index].text
+        end
+        local source = table.concat(parts, '\n')
+        local _, open_end, slash = source:find '^%s*<(/?)[^<>]*>'
+        if not open_end then return end
+        local tag = source:sub(1, open_end)
+
+        local function resume_after(position)
+            i = start + newlines(source:sub(1, position))
+            lines[i] = { text = source:match('^[^\n]*', position + 1), n = lines[i].n }
+        end
+        if slash == '/' then
+            resume_after(open_end)
+            return true
+        end
+
+        local close_start, close_end = find_close(source, name, open_end + 1)
+        if not close_start then
+            close_start = source:find('\n%s*\n', open_end + 1) or #source + 1
+            close_end = close_start - 1
+        end
+
+        -- HTML indents its nested tags, and four spaces would make markdown read them as code.
+        local function children(from)
+            local inner, blank = {}, false
+            local index = start + newlines(source:sub(1, from - 1))
+            for offset, text in ipairs(M.lines(source:sub(from, close_start - 1))) do
+                if not blank or text:match '^%s*<' then text = text:match '^%s*(.*)$' end
+                blank = blank or not text:match '%S'
+                inner[offset] = { text = text, n = lines[index + offset - 1].n }
+            end
+            return parse_blocks(inner, refs)
+        end
+
+        local body = source:sub(open_end + 1, close_start - 1)
+        local last = start + newlines(source:sub(1, close_end))
+        local align = name == 'center' and name or tag_attribute(tag, 'align')
+        refs.ids[#refs.ids + 1] = tag_attribute(tag, 'id')
+        if name == 'details' then
+            local summary, after = body:match '^%s*<summary[^<>]*>(.-)</summary>()'
+            refs.details = refs.details + 1
+            local block = { kind = 'details', key = refs.details, open = tag:match '%sopen' ~= nil, spans = parse_inline(trim(summary or 'Details'), {}, refs) }
+            block.children = children(open_end + (after or 1))
+            add(block, start, last)
+        elseif name:match '^h' then
+            add({ kind = 'heading', level = tonumber(name:sub(2)), spans = parse_inline(trim(body), {}, refs), align = align }, start, last)
+        else
+            local inner = children(open_end + 1)
+            if #inner > 0 then add({ kind = 'group', align = align, children = inner }, start, last) end
+        end
+        resume_after(close_end)
         return true
     end
 
@@ -480,9 +614,9 @@ local function parse_blocks(lines, refs)
     end
 
     local function tabular()
-        local columns = lines[i + 1] and table_columns(lines[i].text, lines[i + 1].text)
-        if not columns then return end
-        local start, rows = i, {}
+        local alignments = lines[i + 1] and table_alignments(lines[i].text, lines[i + 1].text)
+        if not alignments then return end
+        local start, rows, columns = i, {}, #alignments
         while lines[i] and lines[i].text:match '%S' and (i == start or not starts_block(lines[i].text)) do
             if i ~= start + 1 then
                 local cells = table_cells(lines[i].text)
@@ -494,7 +628,7 @@ local function parse_blocks(lines, refs)
             end
             i = i + 1
         end
-        add({ kind = 'table', columns = columns, rows = rows }, start, i - 1)
+        add({ kind = 'table', columns = columns, alignments = alignments, rows = rows }, start, i - 1)
         return true
     end
 
@@ -520,7 +654,7 @@ local function parse_blocks(lines, refs)
         if not lines[i].text:match '%S' then
             i = i + 1
         else
-            local _ = fenced_code() or indented_code() or comment() or heading() or rule() or quote() or list() or tabular() or paragraph()
+            local _ = fenced_code() or indented_code() or comment() or html() or heading() or rule() or quote() or list() or tabular() or paragraph()
         end
     end
     return blocks
@@ -536,7 +670,7 @@ function M.lines(text)
 end
 
 function M.parse(text)
-    local source, refs, start = {}, { links = {}, notes = {}, order = {} }, 1
+    local source, refs, start = {}, { links = {}, notes = {}, order = {}, ids = {}, details = 0 }, 1
     local raw, blocks = M.lines(text), {}
     if raw[1] == '---' then
         for n = 2, #raw do
@@ -597,7 +731,6 @@ local function line_width(line)
     end
     return width
 end
-M.line_width = line_width
 
 local function append(line, span, text)
     local last = line[#line]
@@ -697,7 +830,7 @@ local function wrap(spans, width)
 end
 
 local function prefixed(line, prefix)
-    local result = { first = line.first, last = line.last, anchor = line.anchor, id = line.id, gap = line.gap }
+    local result = { first = line.first, last = line.last, anchor = line.anchor, ids = line.ids, gap = line.gap }
     for _, span in ipairs(prefix) do
         result[#result + 1] = span
     end
@@ -747,7 +880,7 @@ local layout = {}
 
 function layout.paragraph(block, width) return wrap(block.spans, width) end
 
-function layout.rule(_, width) return { { border(('─'):rep(width)) } } end
+function layout.rule(_, width) return { { border(('━'):rep(width)) } } end
 
 function layout.heading(block, width)
     local spans = {}
@@ -756,43 +889,104 @@ function layout.heading(block, width)
     end
     local lines = wrap(spans, width)
     lines[1].anchor = block
+    if block.level <= 2 then lines[#lines + 1] = { border(('─'):rep(width)) } end
+    return lines
+end
+
+local function button(icon, action) return with(action, { text = ' ' .. icon .. '  ', fg = color.muted }) end
+
+local function code_buttons(block)
+    local buttons = { button(icons.copy, { copy = block.text }) }
+    if block.language == 'mermaid' then table.insert(buttons, 1, button(icons.browser, { open = block.text })) end
+    return buttons
+end
+
+local function see_in_browser(problem) return { { text = problem .. ' Click ' .. icons.browser .. '  to see it in the browser.', fg = color.warn } } end
+
+local function layout_diagram(block, diagram, width)
+    local buttons, widest = code_buttons(block), 0
+    for _, row in ipairs(diagram.rows) do
+        widest = math.max(widest, line_width(row))
+    end
+    local lines = { prefixed(buttons, { { text = (' '):rep(width - line_width(buttons)) } }) }
+    for _, row in ipairs(diagram.rows) do
+        lines[#lines + 1] = prefixed(row, { { text = (' '):rep(math.floor((width - widest) / 2)) } })
+    end
+    local dropped = #diagram.dropped
+    if dropped > 0 then
+        for _, line in ipairs(wrap(see_in_browser(dropped .. (dropped == 1 and ' line' or ' lines') .. ' of this diagram not drawn.'), width)) do
+            lines[#lines + 1] = line
+        end
+    end
     return lines
 end
 
 function layout.code(block, width, context)
-    local copy = { text = ' copy ', fg = color.muted, copy = block.text }
-    local lines = { { border(('▔'):rep(width - 7)), copy, border '▔' } }
-    for _, spans in ipairs(context.highlight(block)) do
-        for _, line in ipairs(chop(spans, math.max(width - 6, 1))) do
-            line = prefixed(pad(line, width - 6), { border '▏  ' })
-            line[#line + 1] = border '  ▕'
-            lines[#lines + 1] = line
+    local diagram = block.language == 'mermaid' and context.diagram(block, width) or {}
+    if diagram.rows then return layout_diagram(block, diagram, width) end
+    local function edge(left, right)
+        return {
+            { text = left, fg = color.bg_soft },
+            { text = (' '):rep(width - 2), bg = color.bg_soft },
+            { text = right, fg = color.bg_soft },
+        }
+    end
+    local buttons = code_buttons(block)
+    local text_width = math.max(width - 2 - line_width(buttons), 1)
+    local lines = { edge('🭁', '🭌') }
+    local function add(spans)
+        for _, line in ipairs(chop(spans, text_width)) do
+            line = prefixed(pad(line, text_width), { { text = '  ' } })
+            for _, span in ipairs(#lines == 1 and buttons or { { text = (' '):rep(line_width(buttons)) } }) do
+                line[#line + 1] = span
+            end
+            lines[#lines + 1] = inherit(line, { bg = color.bg_soft })
         end
     end
-    lines[#lines + 1] = { border(('▁'):rep(width)) }
-    for _, line in ipairs(lines) do
-        inherit(line, { bg = color.bg_alt })
+    for _, spans in ipairs(context.highlight(block)) do
+        add(spans)
     end
+    if diagram.problem then
+        add {}
+        add(see_in_browser(diagram.problem))
+    end
+    lines[#lines + 1] = edge('🭒', '🭝')
     return lines
 end
 
-local function layout_alert(block, width, context)
-    local title, accent = block.alert[1], block.alert[2]
-    local lines = layout_blocks(block.children, width - 4, context)
-    table.insert(lines, 1, { { text = title, bold = true, fg = accent } })
+function layout.group(block, width, context) return layout_blocks(block.children, width, with(context, { align = block.align or context.align })) end
+
+function layout.details(block, width, context)
+    local open = context.expanded[block.key]
+    if open == nil then open = block.open end
+    local lines = wrap(block.spans, width - 2)
     for i, line in ipairs(lines) do
-        lines[i] = inherit(prefixed(pad(line, width - 2), { { text = '▎ ', fg = accent } }), { bg = color.bg_soft })
+        lines[i] = prefixed(line, { { text = i > 1 and '  ' or open and '▾ ' or '▸ ' } })
+        for _, span in ipairs(lines[i]) do
+            span.toggle = { key = block.key, open = not open }
+        end
     end
-    table.insert(lines, 1, { { text = ('▄'):rep(width), fg = color.bg_soft } })
-    lines[#lines + 1] = { { text = ('▀'):rep(width), fg = color.bg_soft } }
+    if not open or #block.children == 0 then return lines end
+    lines[#lines + 1] = { gap = true }
+    for _, line in ipairs(layout_blocks(block.children, width, context)) do
+        lines[#lines + 1] = line
+    end
     return lines
 end
 
 function layout.quote(block, width, context)
-    if block.alert then return layout_alert(block, width, context) end
     local lines = layout_blocks(block.children, width - 2, context)
+    if block.alert then
+        local icon, title, accent = unpack(block.alert)
+        table.insert(lines, 1, { { text = icon .. '  ' .. title, bold = true, fg = accent } })
+        table.insert(lines, 2, { gap = true })
+        for i, line in ipairs(lines) do
+            lines[i] = prefixed(line, { { text = '▎ ', fg = accent } })
+        end
+        return lines
+    end
     for i, line in ipairs(lines) do
-        lines[i] = inherit(prefixed(line, { { text = '▎ ', fg = color.accent } }), { fg = color.fg_dim })
+        lines[i] = inherit(prefixed(line, { border '▎ ' }), { fg = color.fg_dim })
     end
     return lines
 end
@@ -806,18 +1000,18 @@ local function layout_items(lines, item, prefix, width, context, tight)
     end
 end
 
-local bullets = { '• ', '◦ ', '▪ ' }
+local bullets = { '  • ', '  ◦ ', '  ▪ ' }
 
 function layout.list(block, width, context)
     local lines = {}
-    local nested = { highlight = context.highlight, depth = (context.depth or 0) + 1 }
-    local number_width = block.ordered and #tostring(block.number + #block.items - 1)
+    local nested = with(context, { align = 'left', depth = (context.depth or 0) + 1 })
+    local number_width = block.ordered and math.max(#tostring(block.number + #block.items - 1), 2)
     for index, item in ipairs(block.items) do
         if block.loose and index > 1 then lines[#lines + 1] = { first = item.first, last = item.first, gap = true } end
         local marker = {
             text = block.ordered and ('%' .. number_width .. 'd. '):format(block.number + index - 1) or bullets[math.min(nested.depth, 3)],
         }
-        if item.check then marker = item.check == ' ' and { text = '☐ ', fg = color.muted } or { text = '☑ ', fg = color.green } end
+        if item.check then marker = item.check == ' ' and { text = '  ☐ ', fg = color.muted } or { text = '  ☑ ', fg = color.accent } end
         layout_items(lines, item, { marker }, width, nested, not block.loose)
     end
     return lines
@@ -827,13 +1021,19 @@ function layout.notes(block, width, context)
     local lines = { { border(('─'):rep(width)) } }
     for index, item in ipairs(block.items) do
         local start = #lines + 1
-        layout_items(lines, item, { { text = index .. '. ' } }, width, context)
-        lines[start].id = 'fn-' .. index
+        layout_items(lines, item, { { text = ('%2d. '):format(index) } }, width, context)
+        lines[start].ids = { 'fn-' .. index }
         for i = start, #lines do
             inherit(lines[i], { fg = color.fg_dim })
         end
     end
     return lines
+end
+
+local function aligned(line, width, align)
+    local space = width - line_width(line)
+    local before = align == 'right' and space or align == 'center' and math.floor(space / 2) or 0
+    return pad(prefixed(line, { { text = (' '):rep(before) } }), width)
 end
 
 function layout.table(block, width)
@@ -852,7 +1052,6 @@ function layout.table(block, width)
             rule('├', '┼', '┤', row)
         end
         local cells, height = {}, 1
-        local header = index == 1 and color.bg_soft or nil
         for column = 1, block.columns do
             cells[column] = wrap(row[column], widths[column])
             height = math.max(height, #cells[column])
@@ -860,11 +1059,12 @@ function layout.table(block, width)
         for i = 1, height do
             local line = { first = row.n, last = row.n }
             for column = 1, block.columns do
-                line[#line + 1] = with(border '│', { bg = column > 1 and header or nil })
-                local cell = prefixed(pad(cells[column][i] or {}, widths[column] + 1), { { text = ' ' } })
-                for _, span in ipairs(inherit(cell, { bg = header })) do
+                local align = block.alignments[column] or ''
+                line[#line + 1] = border '│ '
+                for _, span in ipairs(aligned(cells[column][i] or {}, widths[column], align == '' and index == 1 and 'center' or align)) do
                     line[#line + 1] = span
                 end
+                line[#line + 1] = { text = ' ' }
             end
             line[#line + 1] = border '│'
             lines[#lines + 1] = line
@@ -874,15 +1074,41 @@ function layout.table(block, width)
     return lines
 end
 
+local tight_kinds = { paragraph = true, list = true }
+
+local function align_lines(lines, width, align, each)
+    local widest = 0
+    for _, line in ipairs(lines) do
+        widest = math.max(widest, line_width(line))
+    end
+    for i, line in ipairs(lines) do
+        local space = width - (each and line_width(line) or widest)
+        local before = align == 'right' and space or align == 'center' and math.floor(space / 2) or 0
+        if before > 0 then lines[i] = prefixed(line, { { text = (' '):rep(before) } }) end
+    end
+    return lines
+end
+
 function layout_blocks(blocks, width, context, tight)
     local lines = {}
     width = math.max(width, 10)
     for index, block in ipairs(blocks) do
-        local gaps = (index == 1 or tight) and 0 or block.level == 2 and 2 or 1
+        local joined = tight and index > 1 and tight_kinds[block.kind] and tight_kinds[blocks[index - 1].kind]
+        local gaps = (index == 1 or joined) and 0 or block.kind == 'heading' and block.level == 2 and 2 or 1
         for _ = 1, gaps do
             lines[#lines + 1] = { first = block.first, last = block.first, gap = true }
         end
-        for _, line in ipairs(layout[block.kind](block, width, context)) do
+        local flowing = block.kind == 'paragraph' or block.kind == 'heading'
+        local align = block.align or context.align
+        local block_lines = layout[block.kind](block, width, context)
+        if block.kind ~= 'group' then block_lines = align_lines(block_lines, width, align, flowing) end
+        if block.ids and block_lines[1] then
+            block_lines[1].ids = block_lines[1].ids or {}
+            for _, id in ipairs(block.ids) do
+                table.insert(block_lines[1].ids, id)
+            end
+        end
+        for _, line in ipairs(block_lines) do
             line.first, line.last = line.first or block.first, line.last or block.last
             lines[#lines + 1] = line
         end
@@ -890,11 +1116,16 @@ function layout_blocks(blocks, width, context, tight)
     return lines
 end
 
+---@class markdown.Context
+---@field highlight fun(block: table): markdown.Span[][] one span list per code line
+---@field diagram fun(block: table, width: integer): { rows: markdown.Span[][]?, dropped: string[]?, problem: string? }?
+---@field expanded table<integer, boolean> details blocks that a click opened or closed
+
 ---@param blocks table[]
 ---@param width integer
----@param highlight fun(block: table): markdown.Span[][] one span list per code line
+---@param context markdown.Context
 ---@return markdown.Line[]
-function M.layout(blocks, width, highlight) return layout_blocks(blocks, width, { highlight = highlight }) end
+function M.layout(blocks, width, context) return layout_blocks(blocks, width, context) end
 
 function M.headings(blocks)
     local headings, seen = {}, {}
@@ -902,7 +1133,7 @@ function M.headings(blocks)
         for _, block in ipairs(list) do
             if block.kind == 'heading' then
                 local title = M.plain(block.spans)
-                local slug = title:lower():gsub('[^%w%s_\128-\255-]', ''):gsub('%s', '-')
+                local slug = title:gsub('\240[\128-\191]+', ''):gsub('\239\184\143', ''):lower():gsub('[^%w%s_\128-\255-]', ''):gsub('%s', '-')
                 local count = seen[slug]
                 seen[slug] = (count or 0) + 1
                 headings[#headings + 1] = { block = block, title = title, level = block.level, id = count and slug .. '-' .. count or slug }

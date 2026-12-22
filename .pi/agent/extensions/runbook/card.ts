@@ -15,6 +15,7 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { icon } from "../shared/icons";
+import { LINK_ORIGIN } from "../shared/link";
 import type { StepStatus } from "./blocks";
 import type { Step } from "./steps";
 
@@ -34,7 +35,7 @@ const SGR_RESET = "\x1b[0m";
 const SPINNER = ["◐", "◓", "◑", "◒"];
 const INDENT = "     ";
 
-export const SELECTED_LINK = "pi-block:sel/";
+export const SELECTED_LINK = `${LINK_ORIGIN}block/sel/`;
 
 export const INTERRUPTED = 130;
 

@@ -24,8 +24,9 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
-import { diagramKind, render, type MermaidArt, type Span } from "lovely-mermaid";
-import { LINK_OPEN, LINK_READY } from "./shared/link";
+import { render, type Span } from "lovely-mermaid";
+import { LINK_OPEN, LINK_ORIGIN, LINK_READY } from "./shared/link";
+import { fitMermaid } from "./shared/mermaid";
 import { HIDE_REST_OF_RUN } from "./shared/transcript";
 import { WORKING_FRAME_MS, workingFrames } from "./shared/working-indicator";
 
@@ -304,33 +305,24 @@ class ThemedEditor extends CustomEditor {
   }
 }
 
-interface LinkRouter {
-  emit: (url: string) => void;
-}
+type OpenUrl = (url: string) => void;
 
 // Fullscreen pi-tui opens a clicked OSC 8 link through the TS-private
 // `TuiAltScreen.openUrl`, which has no extension hook.
 // Pi hands extensions a Proxy whose only write path to the real TUI is its `set` trap.
-const LINK_ROUTER: unique symbol = Symbol.for("dotfiles.pi.tui.linkRouter");
+const ORIGINAL_OPEN_URL: unique symbol = Symbol.for("dotfiles.pi.tui.originalOpenUrl");
 
 const installLinkRouter = (tui: TUI, pi: ExtensionAPI) => {
   if (!(tui instanceof TuiAltScreen)) return;
-  const openUrl: ((url: string) => void) | undefined = tui["openUrl"];
+  const host: TuiAltScreen & { [ORIGINAL_OPEN_URL]?: OpenUrl } = tui;
+  const openUrl: OpenUrl | undefined = host[ORIGINAL_OPEN_URL] ?? tui["openUrl"];
 
   if (!openUrl) return;
-  const emit = (url: string) => pi.events.emit(LINK_OPEN, url);
-  const host: TuiAltScreen & { [LINK_ROUTER]?: LinkRouter } = tui;
-  const router = host[LINK_ROUTER];
-
-  if (router) {
-    router.emit = emit;
-  } else {
-    const created: LinkRouter = { emit };
-    host[LINK_ROUTER] = created;
-    Reflect.set(tui, "openUrl", (url: string) =>
-      url.startsWith("pi-") ? created.emit(url) : openUrl(url),
-    );
-  }
+  host[ORIGINAL_OPEN_URL] = openUrl;
+  Reflect.set(tui, "openUrl", (url: string) => {
+    if (url.startsWith(LINK_ORIGIN)) pi.events.emit(LINK_OPEN, url);
+    else openUrl(url);
+  });
 
   pi.events.emit(LINK_READY, undefined);
 };
@@ -577,77 +569,6 @@ const installFooter = (pi: ExtensionAPI, statuses: StatusSource) => {
       };
     });
   });
-};
-
-const MIN_LABEL_WIDTH = 6;
-
-const shortenLabel = (label: string, max: number) => {
-  const text = label.replace(/<br\s*\/?>/gi, " ").trim();
-  const chars = [...text];
-
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
-};
-
-const PARTICIPANT = /^(\s*(?:participant|actor)\s+\S+\s+as\s+)(.+)$/;
-
-const sequenceLabels = (src: string) =>
-  src.split("\n").flatMap((line) => {
-    const participant = PARTICIPANT.exec(line);
-
-    if (participant) return [participant[2]];
-    const colon = line.indexOf(":");
-
-    return colon === -1 ? [] : [line.slice(colon + 1)];
-  });
-
-const shortenSequence = (src: string, max: number) =>
-  src
-    .split("\n")
-    .map((line) => {
-      const participant = PARTICIPANT.exec(line);
-
-      if (participant) return `${participant[1]}${shortenLabel(participant[2], max)}`;
-      const colon = line.indexOf(":");
-
-      return colon === -1
-        ? line
-        : `${line.slice(0, colon)}: ${shortenLabel(line.slice(colon + 1), max)}`;
-    })
-    .join("\n");
-
-const fitMermaid = (src: string, width: number): MermaidArt | undefined => {
-  const fitting = (candidate: string) => {
-    const art = render(candidate);
-
-    return art && art.width <= width ? art : undefined;
-  };
-
-  const kind = diagramKind(src);
-
-  if (kind === "flowchart") {
-    const vertical = src.replace(/^(\s*(?:flowchart|graph)\s+)(?:LR|RL)\b/m, "$1TD");
-
-    return vertical === src ? undefined : fitting(vertical);
-  }
-
-  if (kind !== "sequence") return undefined;
-  let best: MermaidArt | undefined;
-  let low = MIN_LABEL_WIDTH;
-  let high = Math.max(...sequenceLabels(src).map((l) => [...l].length));
-
-  while (low <= high) {
-    const max = Math.floor((low + high) / 2);
-    const art = fitting(shortenSequence(src, max));
-
-    if (art) {
-      best = art;
-      low = max + 1;
-    } else {
-      high = max - 1;
-    }
-  }
-
-  return best;
 };
 
 const codeSpan = (line: string) => {

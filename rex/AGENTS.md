@@ -21,21 +21,22 @@ The Rex app has no extension API, so a Rex update can break an extension without
 
 ## Lua blocks
 
-`mdview.lua` is the markdown viewer, a custom block type that the Rex server runs as a plugin. `init.lua` declares it with `rex.plugin` and opens it with ⌃M in a split, ⌃⇧M in a floating pane, or `<leader>tm` in nvim over the whole tab. HTML files open in the browser. `markdown.lua` holds the parser and the layout, and knows nothing about the block. Its `color` table is the Kanagawa Wave palette of the blog at `/Users/polo/app/blog`, and the look follows the stylesheet of the earlier WebKit viewer: `git show 460361fb:rex/extensions/Sources/Mdview/Resources/style.css`. Edit either file, then run `rex config reload`: open viewers restart in place.
+`mdview.lua` is the markdown viewer, a custom block type that the Rex server runs as a plugin. `init.lua` declares it with `rex.plugin` and opens it with ⌃M in a split, ⌃⇧M in a floating pane, or `<leader>tm` in nvim over the whole tab. HTML files open in the browser. `markdown.lua` holds the parser and the layout, and knows nothing about the block. Its `color` table is the Kanagawa Wave palette of the blog at `/Users/polo/app/blog`, and the layout follows GitHub: a rule under `#` and `##` headings, borderless code blocks, and alerts with an icon. `mermaid.ts` draws Mermaid as text with `lovely-mermaid`, which `node_modules` links to pi's packages. Diagram fitting is shared with pi in `.pi/agent/extensions/shared/mermaid.ts`. The parser does not support math, emoji shortcodes, or HTML tables and lists. After an edit, run `touch rex/mdview.lua && rex config reload`: open viewers restart in place. Rex detects a change only in `mdview.lua`, so without the `touch` an edit to `markdown.lua` does not load.
 
 | Input | Does |
 | --- | --- |
 | drag, then Space Space | comment on the selected blocks, sent to a pi in the session through `.pi/agent/extensions/rex-bridge.ts` |
-| click | follow a link, jump to an outline heading, or copy a code block |
+| click | follow a link, jump to an outline heading, open or close a `<details>` block, copy a code block, or open a Mermaid diagram in the browser, which loads mermaid.js from a CDN |
 | `/`, `n`, `N` | find, next, previous |
 | `[`, `]` | back, forward |
-| `o`, or click ≡ | show or hide the contents, which start hidden |
+| `o`, or click the menu icon | show or hide the contents, which start hidden |
 | `j` `k` `d` `u` `g` `G` Space | scroll |
 | `q`, Escape | close |
 
 Rex 1.1.0-preview.2 does not document `rex.block_type` and `rex.tui`. These facts come from tests against it:
 
 - Plugins have no `rex.fs`, `rex.ui`, or `rex.host`. Use `io.open` and `self:input{ title, text }`.
+- `rex.tui` has no image call, so pictures show as links and diagrams as text.
 - `rex.exec` and `self:input` fail inside `pcall` and in `draw`. While `self:input` waits, calls to the block's methods time out, so the viewer draws its own `rex.tui.field`.
 - A function in `keys` gets no event. Use `key(self, ev)` to pass keys to a field.
 - `frame:print` resets the background of its cells, so give each span a `bg`.

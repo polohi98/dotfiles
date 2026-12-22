@@ -3,6 +3,7 @@ local markdown = require 'markdown'
 local color = markdown.color
 -- A mise shim call costs about 30 ms, so this runs the installed program: https://mise.jdx.dev/dev-tools/shims.html
 local run_bat = 'COLORTERM=truecolor exec "$HOME"/.local/share/mise/installs/bat/latest/bat-*/bat "$@"'
+local run_mermaid = 'exec "$HOME"/.local/share/mise/installs/node/latest/bin/node "${XDG_CONFIG_HOME:-$HOME/.config}"/rex/mermaid.ts'
 local terminal = 'com.superlogical.terminal'
 
 local column_width = 100
@@ -10,6 +11,8 @@ local outline_max_width = 16
 local outline_min_width = 40
 local margin = 4
 local outline_gap = 2
+local contents_icon = '\239\145\142'
+local contents_title = contents_icon .. '  Contents'
 
 local styles = {}
 local function styled(span)
@@ -85,14 +88,15 @@ local function line_of_heading(self, heading)
     end
 end
 
-local function jump_to_id(self, id)
+local function line_of_id(self, id)
     for _, heading in ipairs(self.cache.headings) do
-        if heading.id == id then return scroll_to(self, line_of_heading(self, heading) - 1) end
+        if heading.id == id then return line_of_heading(self, heading) end
     end
     for i, line in ipairs(self.cache.lines) do
-        if line.id == id then return scroll_to(self, i - 1) end
+        for _, line_id in ipairs(line.ids or {}) do
+            if line_id == id then return i end
+        end
     end
-    notify(self, 'No heading #' .. id)
 end
 
 -- bat has no Kanagawa theme. Its Catppuccin Mocha gives each kind of token its own color, so each one maps to the Kanagawa Wave color of that kind.
@@ -134,7 +138,12 @@ local function ansi_lines(text)
     return lines
 end
 
+-- bat has no syntax with these names.
+local bat_languages = { jsonc = 'json', shell = 'sh' }
+
 local function code_key(block) return block.language .. '\0' .. block.text end
+
+local function diagram_key(block, width) return width .. '\0' .. block.text end
 
 local function code_lines(self, block)
     local highlighted = block.language and self.cache.highlighted[code_key(block)]
@@ -148,7 +157,7 @@ end
 
 local function each_code_block(blocks, visit)
     for _, block in ipairs(blocks) do
-        if block.kind == 'code' and block.language then visit(block) end
+        if block.kind == 'code' and block.language and block.language ~= 'mermaid' then visit(block) end
         each_code_block(block.children or {}, visit)
         for _, item in ipairs(block.items or {}) do
             each_code_block(item.children, visit)
@@ -173,7 +182,7 @@ local function highlight(self)
             '--paging=never',
             '--theme=Catppuccin Mocha',
             '--italic-text=always',
-            '--language=' .. block.language,
+            '--language=' .. (bat_languages[block.language] or block.language),
         }, { stdin = block.text, timeout = 5 })
         if cache.blocks ~= blocks then return end
         if result and result.ok then
@@ -182,6 +191,66 @@ local function highlight(self)
         end
     end
     self:redraw()
+end
+
+local diagram_colors = { border = color.muted, edge = color.accent, edgeLabel = color.fg_dim }
+
+local function draw_diagrams(self)
+    local cache = self.cache
+    local wanted, width = cache.wanted_diagrams, cache.width
+    cache.wanted_diagrams = {}
+    if #wanted == 0 then return end
+    local sources = {}
+    for i, block in ipairs(wanted) do
+        sources[i] = block.text
+    end
+    local result, err = rex.exec({ '/bin/sh', '-c', run_mermaid }, { stdin = rex.json.encode { sources = sources, width = width }, timeout = 10 })
+    local drawn = result and result.ok and rex.json.decode(result.stdout) or {}
+    if #drawn == 0 then rex.log('Mermaid failed: ' .. (err or result.stderr)) end
+    for i, block in ipairs(wanted) do
+        local diagram = drawn[i] or { problem = 'Mermaid failed. See `rex server logs`.' }
+        for _, row in ipairs(diagram.rows or {}) do
+            for _, span in ipairs(row) do
+                span.fg = span.fg or diagram_colors[span.role]
+            end
+        end
+        cache.diagrams[diagram_key(block, block.diagram_width)] = diagram
+    end
+    cache.lines = nil
+    self:redraw()
+end
+
+local function diagram_of(self, block, width)
+    local cache = self.cache
+    local diagram = cache.diagrams[diagram_key(block, width)]
+    if not diagram then
+        block.diagram_width = width
+        cache.wanted_diagrams[#cache.wanted_diagrams + 1] = block
+    end
+    return diagram
+end
+
+local browser_page = [[
+<!doctype html>
+<meta charset="utf-8">
+<title>Mermaid</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0d1117; }
+  svg { min-width: 60vw; max-height: 96vh; }
+</style>
+<pre class="mermaid">%s</pre>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+</script>
+]]
+
+local function open_in_browser(source)
+    local path = (os.getenv 'TMPDIR' or '/tmp'):gsub('/$', '') .. '/mdview-mermaid.html'
+    local file = assert(io.open(path, 'w'))
+    file:write(browser_page:format((source:gsub('[&<>]', { ['&'] = '&amp;', ['<'] = '&lt;', ['>'] = '&gt;' }))))
+    file:close()
+    rex.exec { '/usr/bin/open', path }
 end
 
 local function load_text(self, text)
@@ -198,7 +267,7 @@ local function load_text(self, text)
             top = math.min(top, heading.level)
         end
     end
-    cache.outline_width = rex.text.width '≡ Contents'
+    cache.outline_width = rex.text.width(contents_title)
     for _, heading in ipairs(cache.contents) do
         heading.depth = heading.level - top
         cache.outline_width = clamp(rex.text.width(heading.title) + heading.depth + 1, cache.outline_width, outline_max_width)
@@ -206,8 +275,81 @@ local function load_text(self, text)
     self:after(0, highlight)
 end
 
+local function update_matches(self)
+    local cache = self.cache
+    cache.matches = {}
+    if not cache.query then return end
+    for i, line in ipairs(cache.lines) do
+        if markdown.plain(line):lower():find(cache.query, 1, true) then cache.matches[#cache.matches + 1] = i end
+    end
+end
+
+local function build_lines(self)
+    local cache, state = self.cache, self.state
+    cache.wanted_diagrams = {}
+    cache.lines = markdown.layout(cache.blocks, cache.width, {
+        highlight = function(block) return code_lines(self, block) end,
+        diagram = function(block, width) return diagram_of(self, block, width) end,
+        expanded = state.expanded,
+    })
+    table.insert(cache.lines, 1, { first = 1, last = 1, gap = true })
+    for _ = 1, 2 do
+        cache.lines[#cache.lines + 1] = { first = cache.lines[#cache.lines].last, last = cache.lines[#cache.lines].last, gap = true }
+    end
+    local offset = #cache.lines
+    for i, line in ipairs(cache.lines) do
+        if line.first >= state.top then
+            offset = i + state.skip
+            break
+        end
+    end
+    scroll_to(self, offset)
+    update_matches(self)
+    if #cache.wanted_diagrams > 0 then self:after(0, draw_diagrams) end
+end
+
+local function set_expanded(blocks, expanded)
+    for _, block in ipairs(blocks) do
+        if block.kind == 'details' then expanded[block.key] = true end
+        set_expanded(block.children or {}, expanded)
+        for _, item in ipairs(block.items or {}) do
+            set_expanded(item.children, expanded)
+        end
+    end
+end
+
+local function expand_all(self)
+    set_expanded(self.cache.blocks, self.state.expanded)
+    build_lines(self)
+end
+
+local function jump_to_heading(self, heading)
+    if not line_of_heading(self, heading) then expand_all(self) end
+    scroll_to(self, line_of_heading(self, heading) - 1)
+end
+
+local function jump_to_id(self, id)
+    if not line_of_id(self, id) then expand_all(self) end
+    local line = line_of_id(self, id)
+    if not line then return notify(self, 'No heading #' .. id) end
+    scroll_to(self, line - 1)
+end
+
+local function lay_out(self, width)
+    local cache = self.cache
+    if cache.lines and cache.width == width then return end
+    cache.width = width
+    build_lines(self)
+    if cache.anchor then
+        local id = cache.anchor
+        cache.anchor = nil
+        jump_to_id(self, id)
+    end
+end
+
 local function open_file(self, position)
     local state = self.state
+    if state.path ~= position.path then state.expanded = {} end
     state.path, state.top, state.skip = position.path, position.top or 1, position.skip or 0
     self.cache.anchor = position.anchor
     self:set_title(position.path:match '[^/]+$')
@@ -253,15 +395,6 @@ local function follow(self, href)
     if not opened.ok then notify(self, 'Cannot open ' .. path) end
 end
 
-local function update_matches(self)
-    local cache = self.cache
-    cache.matches = {}
-    if not cache.query then return end
-    for i, line in ipairs(cache.lines) do
-        if markdown.plain(line):lower():find(cache.query, 1, true) then cache.matches[#cache.matches + 1] = i end
-    end
-end
-
 local function next_match(self, step)
     local cache = self.cache
     local matches = cache.matches or {}
@@ -274,7 +407,7 @@ end
 local function find(self, query)
     local cache = self.cache
     cache.query = query:lower()
-    update_matches(self)
+    expand_all(self)
     if #cache.matches == 0 then return notify(self, 'No match for ' .. query) end
     cache.match = 0
     for i, index in ipairs(cache.matches) do
@@ -451,15 +584,20 @@ local function click(self, x, y)
             return
         end
         local heading = self.state.contents_open and cache.contents[cache.outline_top + y - cache.outline_toggle - 2]
-        return heading and scroll_to(self, line_of_heading(self, heading) - 1)
+        return heading and jump_to_heading(self, heading)
     end
     local span = span_at(self, x, y)
     if span and span.copy then
         self:copy(span.copy)
         cache.copied = span.copy
         self:after(1.5, function() cache.copied = nil end)
+    elseif span and span.open then
+        open_in_browser(span.open)
     elseif span and span.href then
         follow(self, span.href)
+    elseif span and span.toggle then
+        self.state.expanded[span.toggle.key] = span.toggle.open
+        cache.lines = nil
     end
 end
 
@@ -484,42 +622,18 @@ local function mouse(self, ev)
     end
 end
 
-local function lay_out(self, width)
-    local cache, state = self.cache, self.state
-    if cache.lines and cache.width == width then return end
-    cache.width = width
-    cache.lines = markdown.layout(cache.blocks, width, function(block) return code_lines(self, block) end)
-    table.insert(cache.lines, 1, { first = 1, last = 1, gap = true })
-    for _ = 1, 2 do
-        cache.lines[#cache.lines + 1] = { first = cache.lines[#cache.lines].last, last = cache.lines[#cache.lines].last, gap = true }
-    end
-    local offset = #cache.lines
-    for i, line in ipairs(cache.lines) do
-        if line.first >= state.top then
-            offset = i + state.skip
-            break
-        end
-    end
-    scroll_to(self, offset)
-    if cache.anchor then
-        local id = cache.anchor
-        cache.anchor = nil
-        jump_to_id(self, id)
-    end
-    update_matches(self)
-end
-
 local function draw_outline(self, frame)
     local cache = self.cache
     local open = self.state.contents_open
     cache.outline_toggle = 2
-    frame:print(1, 2, styled { text = open and '≡ Contents' or ' ≡', fg = color.muted, bold = true })
+    frame:print(1, 2, styled { text = open and contents_title or ' ' .. contents_icon .. ' ', fg = color.muted, bold = true })
     if not open or frame.height < 4 then return end
     local current = #cache.contents
     if cache.offset < #cache.lines - cache.height + 1 then
         current = 0
         for i, heading in ipairs(cache.contents) do
-            if line_of_heading(self, heading) <= cache.offset + 2 then current = i end
+            local at = line_of_heading(self, heading)
+            if at and at <= cache.offset + 2 then current = i end
         end
     end
     local _, list = frame:cut_top(3)
@@ -616,7 +730,7 @@ local function draw(self, frame)
         local x = left
         for _, span in ipairs(line) do
             local copied = span.copy and span.copy == cache.copied
-            x = frame:print(x, y, copied and styled { text = '  ✓   ', fg = color.green, bg = span.bg } or styled(span))
+            x = frame:print(x, y, copied and styled { text = ' \239\144\174  ', fg = color.green, bg = span.bg } or styled(span))
         end
         if first and not line.gap and line.first >= first and line.last <= last then
             local _, row = frame:row(y):cut_left(left - 1)
@@ -694,8 +808,8 @@ rex.block_type {
     options = { path = 'string' },
     create = function(self)
         local state = self.state
-        self.cache.highlighted = {}
-        state.back, state.forward = state.back or {}, state.forward or {}
+        self.cache.highlighted, self.cache.diagrams = {}, {}
+        state.back, state.forward, state.expanded = state.back or {}, state.forward or {}, state.expanded or {}
         open_file(self, { path = state.path or self.options.path, top = state.top, skip = state.skip })
         self:every(0.5, reload_if_changed)
     end,

@@ -10,7 +10,15 @@
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@earendil-works/pi-coding-agent": [
+        "/Users/polo/.local/share/mise/installs/npm-earendil-works-pi-coding-agent/latest/node_modules/@earendil-works/pi-coding-agent/dist/index.d.ts"
+      ],
+      "@earendil-works/*": ["/Users/polo/.local/share/mise/installs/npm-earendil-works-pi-coding-agent/latest/node_modules/.mise/node_modules/@earendil-works/*"],
+      "typebox": ["/Users/polo/.local/share/mise/installs/npm-earendil-works-pi-coding-agent/latest/node_modules/.mise/node_modules/typebox"],
+      "typebox/value": ["/Users/polo/.local/share/mise/installs/npm-earendil-works-pi-coding-agent/latest/node_modules/.mise/node_modules/typebox/build/value/index.d.mts"]
+    }
   },
   "include": ["**/*.ts"]
 }
