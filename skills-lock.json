@@ -9,8 +9,8 @@
       "sourceType": "github"
     },
     "humanizer": {
-      "commit": "a7d8ee075f06e624024beac0d4485b179a5e16ab",
-      "computedHash": "5b1f74c933f91161808a82179bbd2b93b2d352c7275ca04e74bd4d691651a6ab",
+      "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+      "computedHash": "5ecbacbfa039a4549479be8cf2e9c52ad051d6d8b615be862aa706e3d9c5c380",
       "skillPath": "SKILL.md",
       "source": "blader/humanizer",
       "sourceType": "github"
@@ -23,8 +23,8 @@
       "sourceType": "github"
     },
     "security-audit": {
-      "commit": "8304034de403082b389a20eeef0e19ad4bc2078c",
-      "computedHash": "df0d54d306c357ffbca083c3a88f8344086636c4a3affedb40eddabea4bd2aac",
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
       "skillPath": "skills/security-audit/SKILL.md",
       "source": "cloudflare/security-audit-skill",
       "sourceType": "github"

@@ -55,7 +55,6 @@ private struct UsageResponse: Decodable {
 }
 
 enum Plan {
-    /// Names the subscription, such as "Max 5x" or "Team \u{00B7} Max 5x".
     static func name(fromProfile data: Data) -> String? {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -89,7 +88,6 @@ private struct Profile: Decodable {
 }
 
 enum UsageAPI {
-    // Undocumented endpoints that accept only OAuth tokens.
     static func fetch(token: String) async throws -> Usage {
         try Usage.decode(await get("usage", token: token))
     }

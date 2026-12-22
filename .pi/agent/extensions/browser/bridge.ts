@@ -39,7 +39,6 @@ interface Waiter {
   reject: (error: Error) => void;
 }
 
-/** One browser-use 1.0 process (agent.py) attached to one Helium. Runs one request at a time. */
 export class BrowserUse {
   private waiter: Waiter | undefined;
   private readonly stderr: string[] = [];
@@ -84,7 +83,6 @@ export class BrowserUse {
     child.once("error", (error) => fail(`did not start: ${error.message}`));
   }
 
-  /** `background` keeps the agent's tab out of sight, for the user's open Helium. */
   static async start(endpoint: string, background: boolean): Promise<BrowserUse> {
     const install = await promisify(execFile)("mise", ["where", "pipx:browser-use"]).catch(() => {
       throw new Error("browser-use is not installed. Run `mise install pipx:browser-use`.");
@@ -130,7 +128,6 @@ export class BrowserUse {
     if (waiter) finish(waiter);
   }
 
-  /** Opens `url` in the agent's tab, then runs `goal` there. Aborting stops the process. */
   run(
     request: { url?: string; goal?: string; llm?: Llm },
     onStep: (text: string) => void,
@@ -165,7 +162,6 @@ export class BrowserUse {
     });
   }
 
-  /** Ends the process. The browser and the agent's tabs stay open. `SIGINT` also cancels a running task. */
   async close(signal?: "SIGINT") {
     if (this.exited) return;
     const exited = once(this.child, "exit");

@@ -19,8 +19,6 @@ end
 ---@return boolean
 function M.slow(bufnr) return SLOW_FILETYPES[vim.bo[bufnr].filetype] == true end
 
---- Formats the buffer the way a save does, but synchronously: a slow filetype gets `budget_ms` instead of
---- running after the save.
 ---@param bufnr integer
 ---@param budget_ms integer? upper bound for the formatter run
 ---@return boolean changed

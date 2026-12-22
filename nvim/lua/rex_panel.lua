@@ -1,6 +1,5 @@
 local M = {}
 
---- Reopen the files that this Rex panel had when the server stopped, and save them again when it stops next.
 ---@param folder string
 function M.restore(folder)
     local dir = vim.fs.joinpath(vim.fn.stdpath 'state', 'rex-panels')

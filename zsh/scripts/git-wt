@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# One folder per branch in a repo that the `clone` function in zsh/.zshrc set up.
-# stdout carries the result a caller reads. stderr carries what happened, one sentence per line.
 # Runs on bash 3.2, the macOS /bin/bash: no associative arrays, mapfile, or negative indexes.
 set -o pipefail
 
@@ -153,14 +151,12 @@ inherit_mise_trust() {
     note "Trusted its mise configuration, as in $from."
 }
 
-# Pi's folder name for the sessions of a working directory.
 sessions_of() {
   local name=${1#/}
   name=${name//\//-}
   printf '%s/.pi/agent/sessions/--%s--' "$HOME" "${name//:/-}"
 }
 
-# Pi sets PI_SESSION_FILE to its current session in the commands that it runs.
 copy_session() {
   local from=$1 to=$2 source cwd id now dir
   command -v jq >/dev/null || return 0

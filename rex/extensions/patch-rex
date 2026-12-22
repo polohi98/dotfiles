@@ -26,7 +26,6 @@ codesign -d --entitlements - --xml "$app" > "$stage/entitlements.plist"
 /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$stage/entitlements.plist"
 codesign -f -s - --options runtime --entitlements "$stage/entitlements.plist" "$stage/Rex.app"
 codesign --verify --strict "$stage/Rex.app"
-# The running Rex still maps the replaced bundle, so move it aside instead of deleting it.
 rm -rf "$support/replaced"
 mkdir -p "$support/replaced"
 mv "$app" "$support/replaced/"

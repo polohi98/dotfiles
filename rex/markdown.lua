@@ -1,9 +1,25 @@
--- Parses GitHub-flavored markdown into blocks, and lays the blocks out as lines of styled spans.
--- A span is { text = string, bold, italic, strike, underline, fg, bg, code, href, copy }.
--- A line is a list of spans with `first` and `last`, the source lines it came from.
+---@class markdown.Span
+---@field text string
+---@field bold boolean?
+---@field italic boolean?
+---@field strike boolean?
+---@field underline boolean?
+---@field code boolean?
+---@field fg string?
+---@field bg string?
+---@field href string?
+---@field copy string? text that a click copies
+---@field source markdown.Span? span that this piece was cut from
+
+---@class markdown.Line: { [integer]: markdown.Span }
+---@field first integer? first source line
+---@field last integer? last source line
+---@field gap boolean?
+---@field id string?
+---@field anchor table? heading block
+
 local M = {}
 
--- The Kanagawa Wave colors of the blog at /Users/polo/app/blog.
 local color = {
     bg = '#1f1f28',
     bg_soft = '#2a2a37',
@@ -79,7 +95,6 @@ local function closing_bracket(text, from)
     end
 end
 
--- Finds the delimiter that closes emphasis, and steps over code spans and longer runs of the same character.
 local function closing_delimiter(text, from, delimiter)
     local char, i = delimiter:sub(1, 1), from
     while i <= #text do
@@ -344,7 +359,6 @@ end
 
 local function indent_of(text) return #text:match '^ *' end
 
--- `lines` is a list of { text = string, n = source line }.
 local function parse_blocks(lines, refs)
     local blocks, i = {}, 1
     local function add(block, first, last)
@@ -594,7 +608,6 @@ local function append(line, span, text)
     end
 end
 
--- Breaks spans at `width` cells with no regard for words.
 local function chop(spans, width)
     local lines, line, used = {}, {}, 0
     for _, span in ipairs(spans) do
@@ -611,7 +624,6 @@ local function chop(spans, width)
     return lines
 end
 
--- Splits spans into words. A word can cross spans, as in "**bold**,". A wide character is a word of its own, because CJK text has no spaces.
 local function words_of(spans)
     local words, word = {}, { width = 0 }
     local function finish()
@@ -647,7 +659,6 @@ local function words_of(spans)
     return words
 end
 
--- Inline code has a panel that is one cell wider on each side. A no-break space keeps the panel on the line of its text.
 local function padded(spans)
     local result = {}
     for i, span in ipairs(spans) do
@@ -701,7 +712,6 @@ local function pad(line, width)
     return line
 end
 
--- Gives spans the colors of the block around them, where they have none of their own.
 local function inherit(line, colors)
     for i, span in ipairs(line) do
         line[i] = with(span, { fg = span.fg or colors.fg, bg = span.bg or colors.bg })
@@ -711,7 +721,6 @@ end
 
 local function border(text) return { text = text, fg = color.border } end
 
--- Takes cells from the widest column until the table fits.
 local function column_widths(block, width)
     local widths, total = {}, 3 * block.columns + 1
     for column = 1, block.columns do
@@ -881,10 +890,12 @@ function layout_blocks(blocks, width, context, tight)
     return lines
 end
 
--- `highlight(block)` returns the lines of a code block, each a list of spans.
+---@param blocks table[]
+---@param width integer
+---@param highlight fun(block: table): markdown.Span[][] one span list per code line
+---@return markdown.Line[]
 function M.layout(blocks, width, highlight) return layout_blocks(blocks, width, { highlight = highlight }) end
 
--- The headings in document order, each with the id that GitHub gives it.
 function M.headings(blocks)
     local headings, seen = {}, {}
     local function visit(list)

@@ -27,7 +27,6 @@ struct GitHub: Sendable {
         return stacks(nodes)
     }
 
-    /// Nests each PR under the open PR whose head branch is its base branch.
     private func stacks(_ nodes: [OpenNode]) -> [PullRequest] {
         let byHead = Dictionary(nodes.map { ($0.headKey, $0) }) { first, _ in first }
         let parent = nodes.reduce(into: [URL: URL]()) { parents, node in

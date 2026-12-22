@@ -1,17 +1,15 @@
-/// Matches each whitespace-separated term of `query` as a subsequence of `text`.
-/// Returns nil if a term does not match, and a lower score for a tighter match.
 public enum Fuzzy {
-    public static func score(_ query: String, in text: String) -> Int? {
+    public static func penalty(_ query: String, in text: String) -> Int? {
         let haystack = Array(text.lowercased())
         var total = 0
         for term in query.lowercased().split(whereSeparator: \.isWhitespace) {
-            guard let termScore = score(term: Array(term), in: haystack) else { return nil }
-            total += termScore
+            guard let termPenalty = penalty(term: Array(term), in: haystack) else { return nil }
+            total += termPenalty
         }
         return total
     }
 
-    private static func score(term: [Character], in haystack: [Character]) -> Int? {
+    private static func penalty(term: [Character], in haystack: [Character]) -> Int? {
         var best: Int?
         for start in haystack.indices where haystack[start] == term[0] {
             guard let span = span(of: term, in: haystack, from: start) else { break }

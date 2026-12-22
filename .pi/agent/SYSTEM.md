@@ -20,10 +20,10 @@ Write plain English in the spirit of ASD-STE100, so a reader with ADHD understan
 - Keep list, one line each where possible:
   - A license or legal header.
   - A link to the source of copied or adapted code, so a reader can compare against upstream.
-  - The WHY for behavior forced by something we cannot change, such as a vendor, platform, protocol, or external dependency. Link the issue or RFC if one exists.
-  - A formatter directive such as `// prettier-ignore`, or a lint suppression for a rule that is faulty, pedantic, or style-only.
+  - The WHY for non-obvious behavior forced by something we cannot change, such as a vendor, platform, protocol, or external dependency. Link the issue or RFC if one exists.
+  - A comment that a tool reads, such as a shebang, schema line, type annotation, formatter directive, or `SAFETY:` note that lint requires. A suppression stays only if its rule is faulty, pedantic, or style-only.
   - A doc comment that defines a public API contract.
 - In code you change, delete every comment outside the keep list, including narration, banners, and commented-out code. Delete it whole. A shorter bad comment is still a bad comment.
 - Never suppress a type check or a lint rule that catches real bugs or protects correctness or safety. Fix the code.
-- For a constraint such as "do not remove" or "talk to X before changing", first change the code so the constraint no longer exists. If it cannot go, encode it as a type, runtime check, test, or lint rule.
+- For a constraint on our own code such as "do not remove" or "talk to X before changing", first change the code so the constraint no longer exists. If it cannot go, encode it as a type, runtime check, test, or lint rule.
 - Treat `IMPORTANT`, `do not remove`, and long justifications as claims. Read the nearby code and trace the named symbol. Keep the comment only if the claim is true today on a live path and fits the keep list. If doubt remains, delete it.

@@ -11,10 +11,9 @@ public enum KeyResult {
     case ignored, handled, close
 }
 
-/// A card drawn over a Rex window. Escape, a click outside the card, or the window losing focus closes it.
 @MainActor
-public final class Overlay {
-    public var onClose: () -> Void = {}
+final class Overlay {
+    var onClose: () -> Void = {}
 
     private let window: NSWindow
     private let card: NSView
@@ -24,7 +23,7 @@ public final class Overlay {
     private var keyMonitor: Any?
     private var resignObserver: NSObjectProtocol?
 
-    public init(
+    init(
         window: NSWindow, content: some View, maxSize: NSSize,
         handleKey: @escaping (KeyPress) -> KeyResult
     ) {
@@ -34,7 +33,7 @@ public final class Overlay {
         self.backdrop = Backdrop(maxSize: maxSize)
     }
 
-    public func show() {
+    func show() {
         // The frame view hosts the content view, so a subview there sits above everything Rex draws.
         guard let host = window.contentView?.superview ?? window.contentView else { return }
         previousResponder = window.firstResponder
@@ -57,7 +56,7 @@ public final class Overlay {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
     }
 
-    public func close() {
+    func close() {
         guard backdrop.superview != nil else { return }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
@@ -81,14 +80,12 @@ public final class Overlay {
     }
 }
 
-/// Holds at most one `Overlay` over the key window and closes it when toggled again.
 @MainActor
 public final class OverlayHost {
     private var overlay: Overlay?
 
     public init() {}
 
-    /// Returns true when it opened an overlay. `content` gets the theme and a function that closes the overlay.
     public func toggle(
         maxSize: NSSize,
         content: (Theme, @escaping () -> Void) -> some View,

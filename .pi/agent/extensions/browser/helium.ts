@@ -8,7 +8,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { Json } from "../shared/json.ts";
 import { surviveReload } from "../shared/reload.ts";
-import { approveWhile } from "./approve.ts";
+import { approveRemoteDebuggingWhile } from "./approve.ts";
 import { type CdpEvent, DevtoolsRecorder } from "./devtools.ts";
 import { type CdpRequest, CdpResponse, OwnTabs } from "./own-tabs.ts";
 
@@ -155,7 +155,6 @@ export interface Profile {
   name: string;
 }
 
-/** Resolves a Helium profile by its display name or directory. Without a request, picks the profile Helium used last. */
 export async function resolveProfile(requested?: string): Promise<Profile> {
   const state = Value.Parse(
     LocalState,
@@ -205,7 +204,6 @@ async function readEndpoint(): Promise<string | undefined> {
   return lines[1] ? `ws://127.0.0.1:${lines[0]}${lines[1]}` : undefined;
 }
 
-/** The open Helium, or a headless Helium started on the chosen profile. The agent gets only its own tabs, which render in the background and can record devtools. */
 export class Helium {
   private recorder: DevtoolsRecorder | undefined;
   private readonly sessions = new Set<string>();
@@ -218,8 +216,7 @@ export class Helium {
     private readonly userAgent?: string,
   ) {}
 
-  /** True when this is the user's open Helium, where new tabs must stay in the background. */
-  get shared() {
+  get isUsersHelium() {
     return this.child === undefined;
   }
 
@@ -232,7 +229,8 @@ export class Helium {
       const endpoint = await readEndpoint();
 
       const cdp =
-        endpoint && (await approveWhile(() => Cdp.connect(endpoint)).catch(() => undefined));
+        endpoint &&
+        (await approveRemoteDebuggingWhile(() => Cdp.connect(endpoint)).catch(() => undefined));
 
       if (!endpoint || !cdp)
         throw new Error(
@@ -301,7 +299,6 @@ export class Helium {
     return helium;
   }
 
-  /** The CDP endpoint for the agent. */
   get endpoint() {
     if (!this.ownTabs) throw new Error("Helium is not ready.");
 
@@ -361,7 +358,6 @@ export class Helium {
     );
   }
 
-  /** Records console messages and network requests of the prepared tabs until `stopDevtools()`. */
   async recordDevtools(): Promise<DevtoolsRecorder> {
     this.recorder = new DevtoolsRecorder();
     await Promise.all([...this.sessions].map((id) => this.toggleDevtools(id, "enable")));

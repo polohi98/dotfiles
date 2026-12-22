@@ -11,8 +11,7 @@ export const localMinute = (ms: number) => {
   return `${localDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/** A day as `YYYY-MM-DD`, or a span back from today such as `10d`, `2w`, `3m`, or `1y`. */
-export function parseDay(value: string): string {
+export function parseDayOrSpan(value: string): string {
   const trimmed = value.trim();
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
@@ -92,7 +91,6 @@ const yearPeriod = (year: number): Period => ({
   end: `${year}-12-31`,
 });
 
-/** The period that contains today, the one before it for `last`, or the one `spec` names, such as `2026-W51`, `2026-12`, or `2026`. */
 export function period(kind: PeriodKind, spec = ""): Period {
   const now = new Date();
   const last = spec === "last";

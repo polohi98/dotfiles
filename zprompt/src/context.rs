@@ -14,7 +14,6 @@ pub fn file_names(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// A pattern that starts with `*` matches a suffix, any other pattern matches the whole name.
 pub fn has_any(names: &[String], patterns: &[&str]) -> bool {
     names.iter().any(|name| {
         patterns
@@ -35,7 +34,6 @@ pub fn which(name: &str) -> Option<PathBuf> {
         })
 }
 
-/// Returns the venv name and the Python version when a venv is active.
 pub fn python(cwd: &Path, fresh: bool) -> Option<(String, Option<String>)> {
     let interpreter = which("python").or_else(|| which("python3"));
     let venv_root = interpreter
@@ -81,7 +79,6 @@ fn cfg_value<'a>(cfg: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// Picks the workspace the way `terraform workspace show` does, without running terraform.
 pub fn terraform_workspace(cwd: &Path) -> String {
     std::env::var("TF_WORKSPACE")
         .ok()

@@ -12,7 +12,7 @@ import {
   updateFields,
   type TaskFields,
 } from "./ops";
-import { parseDay, PERIOD_KINDS } from "./time";
+import { parseDayOrSpan, PERIOD_KINDS } from "./time";
 import { taskId, type Task } from "./vault";
 
 const TaskSummary = Type.Object({
@@ -268,8 +268,8 @@ export function registerMemoryTool(
         const tasks = db
           .search({
             query: params.query,
-            since: params.since ? parseDay(params.since) : undefined,
-            until: params.until ? parseDay(params.until) : undefined,
+            since: params.since ? parseDayOrSpan(params.since) : undefined,
+            until: params.until ? parseDayOrSpan(params.until) : undefined,
             status: params.status,
             repo: params.repo,
             project: params.project,

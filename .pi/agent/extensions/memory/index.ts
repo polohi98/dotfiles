@@ -12,7 +12,7 @@ import {
   ensureTask,
   linkTo,
   logRecent,
-  noteNewWorktree,
+  bindWorktreeOrAddCandidate,
   pendingReport,
   placeOf,
   review,
@@ -119,7 +119,7 @@ export default function (pi: ExtensionAPI) {
     if (!ctx || !Value.Check(Created, data)) return;
 
     try {
-      await noteNewWorktree({ pi, ctx }, data.path, data.branch, data.spawned);
+      await bindWorktreeOrAddCandidate({ pi, ctx }, data.path, data.branch, data.spawned);
       await showStatus(ctx);
     } catch (e) {
       ctx.ui.notify(`memory: ${errorMessage(e)}`, "warning");

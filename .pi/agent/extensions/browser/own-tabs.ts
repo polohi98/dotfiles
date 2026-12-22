@@ -53,7 +53,6 @@ const WHOLE_BROWSER_METHODS = new Set([
   "Target.exposeDevToolsProtocol",
 ]);
 
-/** A CDP endpoint for the browser agent that shows and controls only the tabs that the agent opened, and the popups and frames of those tabs. */
 export class OwnTabs {
   private readonly targets = new Set<string>();
   private readonly sessions = new Set<string>();
@@ -124,7 +123,6 @@ export class OwnTabs {
     return undefined;
   }
 
-  /** Passes on the answer to one of the agent's requests. */
   async respond(response: CdpResponse) {
     const method = this.requests.get(response.id);
     this.requests.delete(response.id);
@@ -148,7 +146,6 @@ export class OwnTabs {
     this.send(response);
   }
 
-  /** Passes on an event of the agent's tabs. */
   notify(event: CdpEvent) {
     const { method, params, sessionId } = event;
 

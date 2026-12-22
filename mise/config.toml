@@ -1,12 +1,10 @@
 [settings]
 minimum_release_age = "0"
-# Avoid compiling Python from source; use precompiled builds
 python.compile = false
 # gh keeps its token in the keychain, where mise's default hosts.yml lookup cannot find it.
 github.credential_command = "gh auth token"
 
 [tools]
-# Languages / runtimes
 bun = "latest"
 cue = "latest"
 go = "latest"
@@ -18,10 +16,8 @@ tree-sitter = "latest"
 uv = "latest"
 zig = "latest"
 
-# Editors
 neovim = "latest"
 
-# Shell / CLI tools
 "conda:tree" = "latest"
 "github:noahdunnagan/fsearch" = "latest"
 "npm:opengarden" = { version = "latest", allow_low_downloads = true }
@@ -40,12 +36,10 @@ ripgrep = "latest"
 yq = "latest"
 zoxide = "latest"
 
-# Git / GitHub
 "github:googleworkspace/cli" = { version = "latest", exe = "gws" }
 gh = "latest"
 lazygit = "latest"
 
-# Kubernetes / cloud / containers
 "aqua:docker/cli" = "latest"
 "github:polo871209/sofka" = "latest"
 apko = "latest"
@@ -57,7 +51,6 @@ kubectx = "latest"
 kubens = "latest"
 wrangler = "latest"
 
-# LSPs
 "aqua:grafana/jsonnet-language-server" = "latest"
 "aqua:hashicorp/terraform-ls" = "latest"
 "aqua:LuaLS/lua-language-server" = "latest"
@@ -71,7 +64,6 @@ wrangler = "latest"
 "npm:yaml-language-server" = "latest"
 "pipx:pyrefly" = "latest"
 
-# Formatters / linters / debuggers
 "aqua:bazelbuild/buildtools/buildifier" = "latest"
 "aqua:bufbuild/buf" = "latest"
 "aqua:golangci/golangci-lint" = "latest"
@@ -92,12 +84,10 @@ clang-format = "latest"
 prek = "latest"
 semgrep = "latest"
 
-# Fonts
 # macOS loads fonts only from Font Book folders, so copy them out of the mise install.
 "github:be5invis/Iosevka" = { version = "latest", asset_pattern = "PkgTTF-IosevkaTerm-*.zip", postinstall = 'cp -f "$MISE_TOOL_INSTALL_PATH"/*.ttf ~/Library/Fonts/' }
 "github:anomalyco/openmono" = { version = "latest", asset_pattern = "OpenMonoNerd-*.zip", postinstall = 'cp -f "$MISE_TOOL_INSTALL_PATH"/ttf/*.ttf ~/Library/Fonts/' }
 
-# Other
 "github:yt-dlp/yt-dlp" = "latest"
 "npm:@earendil-works/pi-coding-agent" = "latest"
 "pipx:browser-use" = "latest"

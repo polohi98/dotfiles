@@ -30,8 +30,6 @@ local function to_https(remote)
     return remote
 end
 
--- GitHub anchors a range as #L1-L9 under /blob/; GitLab uses #L1-9 under
--- /-/blob/.
 local forges = {
     default = { blob = '/blob/%s/%s', range = '#L%d-L%d' },
     ['gitlab.com'] = { blob = '/-/blob/%s/%s', range = '#L%d-%d' },

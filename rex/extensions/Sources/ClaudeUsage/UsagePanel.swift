@@ -10,12 +10,11 @@ public final class UsagePanels {
 
     private let model = UsageModel()
     private var panels: [ObjectIdentifier: UsagePanel] = [:]
-    private var keyObserver: NSObjectProtocol?
 
     public func start() {
         model.start()
         attach()
-        keyObserver = NotificationCenter.default.addObserver(
+        _ = NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { UsagePanels.shared.attach() } }
     }
@@ -143,7 +142,6 @@ private final class UsagePanel {
     }
 }
 
-/// Colors that match the Rex sidebar: its own text color, and warning colors from the Rex theme.
 struct UsageStyle: Equatable {
     let foreground: Color
     let warning: Color
@@ -230,7 +228,6 @@ private struct VisibleArea: Shape {
 }
 
 private struct UsageHeader: View {
-    // The glyph Rex shows on a tab that runs claude.
     @MainActor private static let claudeGlyph = Bundle.main
         .url(forResource: "SuperBlockIcons_SuperBlockIcons", withExtension: "bundle")
         .flatMap(Bundle.init(url:))?

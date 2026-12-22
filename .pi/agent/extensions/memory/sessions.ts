@@ -4,7 +4,6 @@ import { getAgentDir, SessionManager, type SessionEntry } from "@earendil-works/
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-/** One user or assistant message, as text. */
 export interface Said {
   at: number;
   role: "user" | "assistant";
@@ -52,11 +51,10 @@ function lineSaid(line: string): Said[] {
   return text ? [{ at: entry.message.timestamp, role: entry.message.role, text }] : [];
 }
 
-/** Messages in the complete lines after byte `from`, and the byte offset after the last complete line. */
-export function readSaid(file: string, from: number): { said: Said[]; offset: number } {
+export function readSaid(file: string, from: number): { said: Said[]; nextOffset: number } {
   const size = statSync(file).size;
 
-  if (size <= from) return { said: [], offset: from };
+  if (size <= from) return { said: [], nextOffset: from };
   const buffer = Buffer.alloc(size - from);
   const fd = openSync(file, "r");
 
@@ -70,7 +68,7 @@ export function readSaid(file: string, from: number): { said: Said[]; offset: nu
 
   return {
     said: buffer.subarray(0, end).toString("utf8").split("\n").flatMap(lineSaid),
-    offset: from + end,
+    nextOffset: from + end,
   };
 }
 
@@ -84,11 +82,9 @@ export const entrySaid = (entry: SessionEntry): Said[] => {
   return text ? [{ at: message.timestamp, role: message.role, text }] : [];
 };
 
-/** The messages on the session's current branch, without abandoned branches. */
 export const branchSaid = (file: string): Said[] =>
   SessionManager.open(file).getBranch().flatMap(entrySaid);
 
-/** Finds the files of the given session ids among all pi sessions. */
 export function locateSessions(ids: ReadonlySet<string>): Map<string, string> {
   const root = join(getAgentDir(), "sessions");
 

@@ -1,7 +1,5 @@
 local M = {}
 
---- Append to `b:undo_ftplugin`. Nvim only restores what that variable names, so
---- every setter has to register its own reset.
 ---@param cmds string
 function M.undo(cmds) vim.b.undo_ftplugin = (vim.b.undo_ftplugin and vim.b.undo_ftplugin .. ' | ' or '') .. cmds end
 

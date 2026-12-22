@@ -12,7 +12,6 @@ patch:
     mv -f "{{ support }}/RexExtensions.dylib.new" "{{ support }}/RexExtensions.dylib"
     ./patch-rex
     "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex" config reload
-    # Panes belong to the Rex server, so quitting the app keeps them and this shell.
     pgrep -xq Rex || exit 0
     osascript -e 'tell application id "com.superlogical.rex" to quit'
     for _ in $(seq 50); do pgrep -xq Rex || break; sleep 0.2; done

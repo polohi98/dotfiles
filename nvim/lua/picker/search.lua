@@ -53,7 +53,6 @@ end
 ---@param cwd string
 ---@param on_files fun(files: string[]) runs on the main loop with gitignored local files, such as `.env` and `.mise.toml`, relative to `cwd`
 function M.local_files(cwd, on_files)
-    -- --directory lists an ignored folder as one entry, so git skips node_modules and build output.
     local cmd = { 'git', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory' }
     vim.system(cmd, { cwd = cwd, text = true }, function(result)
         local files = {}

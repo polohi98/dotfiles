@@ -25,7 +25,7 @@ function M.input(opts, on_confirm)
 
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].buftype = 'nofile'
-    vim.b[buf].completion = false -- blink.cmp reads this flag
+    vim.b[buf].completion = false
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(opts.default or '', '\n'))
 
     local anchor = M.anchor()

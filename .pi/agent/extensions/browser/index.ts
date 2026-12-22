@@ -218,7 +218,7 @@ export default function (pi: ExtensionAPI) {
         const browser = helium;
 
         if (!browserUse?.alive)
-          browserUse = await BrowserUse.start(browser.endpoint, browser.shared);
+          browserUse = await BrowserUse.start(browser.endpoint, browser.isUsersHelium);
         const started = Date.now();
         const recorder = params.devtools ? await browser.recordDevtools() : undefined;
 
@@ -237,7 +237,7 @@ export default function (pi: ExtensionAPI) {
             signal,
           );
 
-          await recorder?.quiet();
+          await recorder?.waitUntilQuiet();
           const devtools = await recorder?.report();
 
           return { outcome, steps, devtools, elapsed: Date.now() - started };

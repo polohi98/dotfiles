@@ -373,7 +373,6 @@ function cloneSession(ctx: ExtensionCommandContext, target: string): string {
 
   const clone = SessionManager.open(source, undefined, target).createBranchedSession(leaf);
 
-  // pi writes a branched session only when its active path has an assistant message.
   return clone && existsSync(clone) ? clone : writeEmptySession(target);
 }
 

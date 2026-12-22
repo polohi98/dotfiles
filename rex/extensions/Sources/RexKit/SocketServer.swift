@@ -1,10 +1,9 @@
 import Foundation
 
-/// Listens on a Unix socket that only this user can open, and hands each accepted descriptor to `accepted`.
-public final class SocketServer: Sendable {
+final class SocketServer: Sendable {
     private let source: DispatchSourceRead
 
-    public init?(path: String, accepted: @escaping @Sendable (Int32) -> Void) {
+    init?(path: String, accepted: @escaping @Sendable (Int32) -> Void) {
         let server = socket(AF_UNIX, SOCK_STREAM, 0)
         guard server >= 0 else { return nil }
         unlink(path)

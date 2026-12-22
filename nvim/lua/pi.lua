@@ -202,8 +202,6 @@ local function selection_range()
     return math.min(s, e), math.max(s, e)
 end
 
---- Leave visual mode after the callback returns; feedkeys with 'x' inside a
---- `<Cmd>` mapping races against the mapping itself.
 local function leave_visual()
     if not VISUAL_MODES[vim.fn.mode()] then return end
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<esc>', true, false, true), 'n', false)
@@ -246,7 +244,6 @@ local function has_file_buffer()
     return false
 end
 
---- Open the file that pi last edited, unless the editor already has a file open.
 ---@param block_id string
 function M.open_last_edit(block_id)
     if has_file_buffer() then return end

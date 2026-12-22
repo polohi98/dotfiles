@@ -6,7 +6,7 @@ import { parseFrontmatter, withFileMutationQueue } from "@earendil-works/pi-codi
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-export const VAULT = join(homedir(), "vault", "obsidian");
+const VAULT = join(homedir(), "vault", "obsidian");
 const WORK_DIR = join(VAULT, "work");
 const REVIEW_DIR = join(VAULT, "reviews");
 
@@ -79,14 +79,11 @@ const taskFile = (number: number, title: string) =>
 
 const noteName = (file: string) => basename(file, ".md");
 
-/** The wikilink Obsidian resolves to this task. */
 export const taskLink = (task: Pick<Task, "file">) => `[[${noteName(task.file)}]]`;
 
-/** The task wikilink, shown as its ID. */
 export const taskAlias = (task: Pick<Task, "file" | "number">) =>
   `[[${noteName(task.file)}|${taskId(task.number)}]]`;
 
-/** The task number a wikilink such as `[[T-42 Title]]` points to. */
 export const wikilinkNumber = (link: string): number | undefined => {
   const match = /^\[\[T-(\d+)(?=[\s\]|#^])/.exec(link);
 
@@ -145,7 +142,7 @@ function parseSections(body: string): Section[] {
   return sections;
 }
 
-export function parseTask(file: string, content: string): Task {
+function parseTask(file: string, content: string): Task {
   const { frontmatter, body } = parseFrontmatter(content);
 
   const present = Object.fromEntries(
@@ -231,7 +228,6 @@ export function renderTask(task: Task): string {
   return `---\n${frontmatter.join("\n")}\n---\n${body ? `\n${body}\n` : ""}`;
 }
 
-/** Every task file in the vault, by task number. */
 export function taskFiles(): Map<number, string> {
   if (!existsSync(WORK_DIR)) return new Map();
 
@@ -283,7 +279,6 @@ export async function createTask(fields: NewTask): Promise<Task> {
   return task;
 }
 
-/** Reads, changes, and writes a task file under the same lock the edit tools use. A changed title renames the file and every wikilink to it. */
 export async function updateTask(number: number, change: (task: Task) => Task): Promise<Task> {
   const file = taskFiles().get(number);
 
@@ -342,7 +337,6 @@ async function rewriteLinks(from: string, to: string): Promise<void> {
   }
 }
 
-/** Resolves `T-31` to its task wikilink and any other name to a wikilink of that note. */
 export function noteLink(reference: string): string {
   const trimmed = reference.trim().replace(/^\[\[|\]\]$/g, "");
   const number = /^T-(\d+)$/i.exec(trimmed)?.[1];

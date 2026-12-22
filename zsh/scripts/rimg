@@ -1,6 +1,4 @@
 #!/usr/bin/env zsh
-# Usage: rimg FILE.png
-# Shows a PNG inline in the terminal, scaled down to fit the screen.
 set -eu
 zmodload zsh/mathfunc
 
@@ -30,7 +28,6 @@ if [[ $reply != *$'\e[6;'*t ]]; then
 fi
 cell=(${(s:;:)${${reply#*\[6;}%t}})
 
-# Leave one row for the prompt, and never scale up.
 sx=$(( 1.0 * cols * cell[2] / img_w ))
 sy=$(( 1.0 * (rows - 1) * cell[1] / img_h ))
 scale=$(( sx < sy ? sx : sy ))

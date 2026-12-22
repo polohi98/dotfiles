@@ -1,5 +1,4 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jesseduffield/lazygit/refs/heads/master/schema/config.json
-# git-wt links this file as .bare/lazygit.yml, so lazygit loads it only in repos with one folder per branch.
 customCommands:
   - key: n
     context: localBranches

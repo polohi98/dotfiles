@@ -41,14 +41,13 @@ import {
   type Writer,
 } from "./writer";
 
-export const LINK_ENTRY = "memory-link";
+const LINK_ENTRY = "memory-link";
 const LOGGED_ENTRY = "memory-logged";
 
 interface LinkEntry {
   task: number | null;
 }
 
-/** The task this session is linked to, carried along forks, clones, and worktree moves. */
 export const sessionTask = (ctx: ExtensionContext): number | undefined =>
   customEntries<LinkEntry>(ctx.sessionManager.getBranch(), LINK_ENTRY).at(-1)?.data?.task ??
   undefined;
@@ -86,7 +85,6 @@ async function findPlace(cwd: string): Promise<Place> {
   };
 }
 
-/** The repository, branch, and branch worktree of a folder. The default branch has no worktree here, because many tasks share it. */
 export function placeOf(cwd: string): Promise<Place> {
   const known = places.get(cwd);
 
@@ -181,7 +179,6 @@ async function startTask(writer: Writer, fields: TaskFields, parent?: number): P
   return task;
 }
 
-/** Links this session to a task, and reopens the task if it was done. */
 export async function linkTo(writer: Writer, number: number): Promise<Task> {
   const place = await placeOf(writer.ctx.cwd);
   const id = sessionId(writer.ctx);
@@ -206,7 +203,6 @@ export interface Ensured {
   how: "linked" | "joined" | "started";
 }
 
-/** The pending task of this session; else the pending task of this worktree, joined; else a new task, a child when the worktree was spawned from one. */
 export async function ensureTask(writer: Writer, fields: TaskFields = {}): Promise<Ensured> {
   db.refresh();
   const linked = sessionTask(writer.ctx);
@@ -233,7 +229,6 @@ export async function ensureTask(writer: Writer, fields: TaskFields = {}): Promi
   return { task: await startTask(writer, fields, parent), how: "started" };
 }
 
-/** Adds the session to the task it inherited from the session it was forked, cloned, or moved from. */
 export async function adoptInherited(writer: Writer): Promise<void> {
   const number = sessionTask(writer.ctx);
 
@@ -244,8 +239,7 @@ export async function adoptInherited(writer: Writer): Promise<void> {
   await updateTask(number, (t) => ({ ...t, sessions: withSession(t.sessions, id) }));
 }
 
-/** A new branch worktree becomes the worktree of this session's task when the session moves there, and else a candidate that /log or /wt done turns into a task. */
-export async function noteNewWorktree(
+export async function bindWorktreeOrAddCandidate(
   writer: Writer,
   path: string,
   branch: string,
@@ -289,15 +283,13 @@ export async function addLog(writer: Writer, number: number, text: string): Prom
   return task;
 }
 
-/** The messages on this session's branch since its last log line. */
-export function unloggedSaid(ctx: ExtensionContext): Said[] {
+function unloggedSaid(ctx: ExtensionContext): Said[] {
   const branch = ctx.sessionManager.getBranch();
   const lastLog = customEntries(branch, LOGGED_ENTRY).at(-1);
 
   return branch.slice(lastLog ? branch.indexOf(lastLog) + 1 : 0).flatMap(entrySaid);
 }
 
-/** Writes one log line for the messages since the last one. Returns the line, or undefined when nothing is worth keeping. */
 export async function logRecent(writer: Writer, number: number): Promise<string | undefined> {
   const said = unloggedSaid(writer.ctx);
 
@@ -341,7 +333,6 @@ function applyRecord(task: Task, record: CloseRecord): Task {
   };
 }
 
-/** Writes the summary, outcome, and impact of a task from all its sessions, and marks it done. */
 export async function closeTask(writer: Writer, number: number): Promise<Task> {
   db.refresh();
   const task = findTask(number);
@@ -371,7 +362,6 @@ export async function dropTask(writer: Writer, number: number): Promise<string> 
   return file;
 }
 
-/** What the footer shows: the linked task, a pending task in this worktree that /log joins, or a new branch that /log starts a task for. */
 export async function statusText(ctx: ExtensionContext): Promise<string | undefined> {
   db.refresh();
   const linked = sessionTask(ctx);
@@ -505,7 +495,6 @@ function renderReview(p: Period, tasks: Task[], text: ReviewText): string {
   ].join("\n");
 }
 
-/** Writes the review of a week, month, or year into the vault. */
 export async function review(
   writer: Writer,
   kind: PeriodKind,

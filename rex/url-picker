@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: url-picker --extract < TEXT prints the URLs in TEXT, newest first. url-picker URL... picks some of them in fzf and opens them.
 set -euo pipefail
 
 if [[ ${1:-} == --extract ]]; then

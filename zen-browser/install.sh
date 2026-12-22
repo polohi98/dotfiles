@@ -1,37 +1,28 @@
 #!/usr/bin/env bash
 
-# Zen Browser Dotfiles Installer for macOS
-# This script symlinks Zen Browser configuration files to the active profile
-
 set -e
 
-# Colors for output
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
-# Zen Browser profile directory
 ZEN_DIR="$HOME/Library/Application Support/zen"
 DOTFILES_ZEN_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "🔍 Finding Zen Browser profile..."
 
-# Check if Zen Browser directory exists
 if [ ! -d "$ZEN_DIR" ]; then
     echo -e "${RED}❌ Zen Browser directory not found at: $ZEN_DIR${NC}"
     echo "Please install Zen Browser first."
     exit 1
 fi
 
-# Find the default profile from profiles.ini
 if [ ! -f "$ZEN_DIR/profiles.ini" ]; then
     echo -e "${RED}❌ profiles.ini not found${NC}"
     exit 1
 fi
 
-# Find the first existing profile directory from all [Install*] sections,
-# then fall back to any profile Path= entry that exists on disk.
 PROFILE_PATH=""
 while IFS='=' read -r key val; do
     if [[ "$key" == "Default" && -d "$ZEN_DIR/$val" ]]; then
@@ -41,7 +32,6 @@ while IFS='=' read -r key val; do
 done < <(awk '/^\[Install/{found=1} found && /^Default=/{print; found=0}' "$ZEN_DIR/profiles.ini")
 
 if [ -z "$PROFILE_PATH" ]; then
-    # Fallback: use the first Path= entry whose directory exists
     while IFS='=' read -r key val; do
         if [ -d "$ZEN_DIR/$val" ]; then
             PROFILE_PATH="$val"
@@ -59,7 +49,6 @@ FULL_PROFILE_PATH="$ZEN_DIR/$PROFILE_PATH"
 
 echo -e "${GREEN}✓ Found profile: $PROFILE_PATH${NC}"
 
-# Function to create symlink
 create_symlink() {
     local source="$1"
     local target="$2"
@@ -81,7 +70,6 @@ create_symlink() {
 echo ""
 echo "📝 Creating symlinks..."
 
-# Symlink user.js
 if [ -f "$DOTFILES_ZEN_DIR/user.js" ]; then
     create_symlink "$DOTFILES_ZEN_DIR/user.js" "$FULL_PROFILE_PATH/user.js"
 else

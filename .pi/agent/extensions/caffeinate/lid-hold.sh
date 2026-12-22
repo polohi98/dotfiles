@@ -1,5 +1,4 @@
 #!/bin/sh
-# Usage: lid-hold.sh hold <pi-pid> | lid-hold.sh sweep
 set -u
 
 state="$HOME/Library/Caches/pi-caffeinate"

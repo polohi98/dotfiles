@@ -1,4 +1,4 @@
-vim.b.completion = false -- blink.cmp reads this flag
+vim.b.completion = false
 vim.bo.undofile = false
 
 vim.opt_local.conceallevel = 0

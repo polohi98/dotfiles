@@ -31,7 +31,6 @@ local function buf_dir(bufnr) return vim.fs.dirname(vim.api.nvim_buf_get_name(bu
 ---@return string
 local function real_buf_dir(bufnr) return vim.uv.fs_realpath(buf_dir(bufnr)) or buf_dir(bufnr) end
 
---- The project's own binary, so the linter matches the version its plugins were installed for.
 ---@param dir string
 ---@param name string
 ---@return string
@@ -87,12 +86,10 @@ local patches = {
     end,
 }
 
---- The directory oxlint runs in for this buffer, or nil when another JS linter owns the project.
 ---@param bufnr integer
 ---@return string?
 function M.oxlint_cwd(bufnr) return cwd_by_linter.oxlint(bufnr) end
 
---- The oxlint binary for this buffer's project.
 ---@param bufnr integer
 ---@return string
 function M.oxlint_bin(bufnr) return project_bin(real_buf_dir(bufnr), 'oxlint') end
@@ -106,7 +103,6 @@ local function apply_patch(name)
     if linter then patch(linter) end
 end
 
---- Runs the linters configured for the buffer's filetype, each in the directory that holds its configuration.
 ---@param bufnr integer
 ---@param with_slow boolean also run linters too slow for every edit, such as semgrep
 function M.run(bufnr, with_slow)

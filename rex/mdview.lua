@@ -115,7 +115,6 @@ local function token_color(rgb, italic, text)
     return kanagawa[rgb]
 end
 
--- Turns bat's color sequences into spans, one list of spans for each line.
 local function ansi_lines(text)
     local lines, rgb, italic = {}, nil, false
     for line in (text .. '\n'):gmatch '([^\n]*)\n' do
@@ -299,7 +298,6 @@ local function find_key(self, ev)
     end
 end
 
--- The comments speak the protocol of .pi/agent/extensions/rex-bridge.ts.
 local function selected_source(self)
     local selection, first, last = self.cache.selection, nil, nil
     if not selection then return end
@@ -551,7 +549,6 @@ local function draw_matches(self, frame, line, y)
     end
 end
 
--- Draws a panel with a border and returns the frame inside it.
 local function draw_panel(frame, x, y, width, height)
     local function line(row, text) frame:print(x, y + row, styled { text = text, fg = color.border, bg = color.bg_soft }) end
     line(0, '╭' .. ('─'):rep(width - 2) .. '╮')

@@ -137,8 +137,6 @@ require('conform').setup {
     },
 }
 
--- conform reads the current mode itself and formats only the selection when
--- called from visual mode, so this covers both whole-buffer and range.
 vim.keymap.set('', '<leader>f', function()
     if autoformat.ignored(0) then return end
     require('conform').format { async = true }

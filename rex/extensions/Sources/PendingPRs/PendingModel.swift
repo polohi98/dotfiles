@@ -74,7 +74,6 @@ struct ItemSection: Identifiable {
     let items: [Item]
 }
 
-/// A line of the list: a section title, which folds its section, an item, or a PR stacked on an item.
 enum Row: Identifiable {
     case title(ItemSection, collapsed: Bool)
     case item(Item, section: String)
@@ -130,24 +129,22 @@ final class PendingModel {
         isFiltering && rows.isEmpty && pullRequests.value != nil && strays.value != nil
     }
 
-    /// The loaded items that match `query`, grouped by merge status or by repository.
     var sections: [ItemSection] {
         guard isFiltering else { return groupedSections }
         return groupedSections.compactMap { section in
             let items = section.items.enumerated()
                 .compactMap { index, item in
-                    Fuzzy.score(query, in: item.searchText).map {
-                        (score: $0, index: index, item: item)
+                    Fuzzy.penalty(query, in: item.searchText).map {
+                        (penalty: $0, index: index, item: item)
                     }
                 }
-                .sorted { ($0.score, $0.index) < ($1.score, $1.index) }
+                .sorted { ($0.penalty, $0.index) < ($1.penalty, $1.index) }
                 .map(\.item)
             return items.isEmpty
                 ? nil : ItemSection(id: section.id, title: section.title, items: items)
         }
     }
 
-    /// Lists the most recent change first, both for items and for repositories.
     private var groupedSections: [ItemSection] {
         let items =
             ((pullRequests.value ?? []).map(Item.pullRequest)
@@ -187,7 +184,6 @@ final class PendingModel {
             }
     }
 
-    /// A filter shows every stack open, so that the PR that matched is visible.
     func showsStack(_ root: PullRequest) -> Bool {
         isFiltering || expandedStacks.contains(root.url)
     }
@@ -231,7 +227,6 @@ final class PendingModel {
         keepingSelection { grouping = grouping == .status ? .repository : .status }
     }
 
-    /// Opens the selected item on GitHub, or folds the selected section.
     func activate(_ row: Row? = nil) {
         switch row ?? selectedRow {
         case .title(let section, _): toggle(section.id)
@@ -250,7 +245,6 @@ final class PendingModel {
         if expandedStacks.contains(root.url) { collapseStack(root) } else { expandStack(root) }
     }
 
-    /// Moves the selection to the stack's first PR, because the selected PR is no longer listed.
     private func collapseStack(_ root: PullRequest) {
         expandedStacks.remove(root.url)
         selection = rows.firstIndex { $0.id == root.url.absoluteString } ?? selection
@@ -284,7 +278,6 @@ final class PendingModel {
         }
     }
 
-    /// Moves the selection to the section title, because the selected item is no longer listed.
     private func collapse(_ sectionID: String) {
         collapsed.insert(sectionID)
         selection = rows.firstIndex { $0.id == "section:\(sectionID)" } ?? 0
@@ -294,7 +287,6 @@ final class PendingModel {
         keepingSelection { collapsed.remove(sectionID) }
     }
 
-    /// Keeps the selection on the same row when a refresh or a new grouping reorders the list.
     private func keepingSelection(_ change: () -> Void) {
         let selected = selectedRow?.id
         change()

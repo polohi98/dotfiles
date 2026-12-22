@@ -6,8 +6,7 @@ local CRASH_WINDOW_MS = 60 * 1000
 local crash_looped_roots = {}
 local crash_times = {}
 
--- vtsls gives up on tsserver only after 5 crashes that each come within 10 s
--- of a start. A tsserver that runs out of heap after 10 s restarts forever.
+-- vtsls gives up on tsserver only when a crash comes within 10 s of a start, so one that runs out of heap later restarts forever.
 local function stop_on_crash_loop(err, result, ctx)
     vim.lsp.handlers['window/logMessage'](err, result, ctx)
     local message = result and result.message or ''

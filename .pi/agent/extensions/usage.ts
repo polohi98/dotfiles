@@ -8,7 +8,6 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { errorMessage } from "./shared/error";
 
-// The endpoint accepts only OAuth tokens.
 async function oauthToken(ctx: ExtensionContext, provider: string): Promise<string> {
   const cred = readStoredCredential(provider);
 

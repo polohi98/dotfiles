@@ -1,6 +1,5 @@
 import Foundation
 
-/// Calls `body` with the address of the Unix socket at `path`, or returns nil when the path is too long.
 func withUnixAddress<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T? {
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)

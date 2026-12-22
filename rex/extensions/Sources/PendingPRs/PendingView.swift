@@ -254,7 +254,6 @@ private struct PullRequestRow: View {
     }
 }
 
-/// Every row has this chevron column, so rows stay aligned. `open` is nil on a row that does not fold.
 private struct DisclosureSlot: View {
     let open: Bool?
     let theme: Theme

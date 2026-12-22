@@ -48,8 +48,7 @@ tell application "System Events"
   end if
 end tell`;
 
-/** Accepts the "Allow remote debugging?" sheet that Helium shows for each connection, until `connect` settles. Without macOS Accessibility access, the user must click it. */
-export async function approveWhile<T>(connect: () => Promise<T>): Promise<T> {
+export async function approveRemoteDebuggingWhile<T>(connect: () => Promise<T>): Promise<T> {
   const child = spawn("osascript", ["-e", CLICK_ALLOW], { stdio: ["ignore", "ignore", "pipe"] });
   const exited = once(child, "exit");
   const lines: string[] = [];

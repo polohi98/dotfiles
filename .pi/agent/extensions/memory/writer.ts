@@ -262,7 +262,6 @@ const closeProblems = (record: CloseRecord) => [
     : []),
 ];
 
-/** Writes the closing record of a task from its file and the messages of its sessions. */
 export async function writeClose(
   writer: Writer,
   taskFile: string,
@@ -285,7 +284,6 @@ export async function writeClose(
   );
 }
 
-/** One log line for the messages since the last one, or undefined when nothing is worth keeping. */
 export async function writeLogLine(writer: Writer, said: Said[]): Promise<string | undefined> {
   const recent = saidLines(said).join("\n").slice(-SINGLE_PASS_CHARS);
   const line = (await ask(writer, LOG_PROMPT, recent)).replace(/^[-*]\s*/, "").trim();

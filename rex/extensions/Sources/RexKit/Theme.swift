@@ -54,5 +54,5 @@ private struct StoredColor: Decodable {
     let blue: Double
     let alpha: Double
 
-    public var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 }

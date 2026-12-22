@@ -119,7 +119,6 @@ function M.grep(opts)
                 return
             end
             self:spawn(search.grep(query, opts), function(line)
-                -- --null terminates the path with NUL: path\0lnum:col:text
                 local file, rest = line:match '^([^%z]+)%z(.*)$'
                 if not file then return nil end
                 local lnum, col, text = rest:match '^(%d+):(%d+):(.*)$'

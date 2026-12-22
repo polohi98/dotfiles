@@ -142,7 +142,6 @@ local function exists(path)
     return file ~= nil
 end
 
--- A clone-set-up repo has only the bare repository outside its branch folders, so git tools there need the default branch's folder.
 local function work_folder(dir)
     local path = dir:gsub('(.)/+$', '%1')
     while path ~= '' do
@@ -250,7 +249,6 @@ local function hide_other_panels(window_id, shown_block_id)
     end
 end
 
--- https://www.superlogical.com/rex/docs/customize/resume-rules
 rex.set('resume.trust.lazygit', { command = { 'lazygit' }, detect = true, flags = { ['-p'] = { 'keep', values = 1 } } })
 rex.set('resume.trust.sofka', { command = { 'sofka' }, detect = true })
 rex.set('resume.trust.nvim', {
@@ -296,7 +294,6 @@ local function new_panel(spec)
     })
 end
 
--- Returns the panel's block_id when it shows a panel that already runs.
 local function toggle_panel(ctx, spec)
     local here, panel, panel_layer, panel_window
     for _, entry in ipairs(view_blocks()) do
@@ -325,10 +322,8 @@ local function toggle_panel(ctx, spec)
     else
         must(rex.session.focus_block { block_id = panel.block_id })
     end
-    return panel.block_id
 end
 
--- Returns the panel's block_id when it shows a panel that already runs.
 local function toggle_detached_panel(ctx, spec)
     local here, panel
     for _, block in ipairs(must(rex.session.list_blocks {}).blocks) do
@@ -412,7 +407,6 @@ rex.action {
 
 rex.plugin { name = 'mdview', module = 'mdview' }
 
--- Newest first, so a file that an agent just wrote is on top. Outside a git repository, find looks four levels down.
 local list_previewable = [[
 { git ls-files -z -co --exclude-standard -- '*.md' '*.markdown' '*.mdx' '*.html' '*.htm' 2>/dev/null ||
   find . -maxdepth 4 -type d \( -name .git -o -name node_modules \) -prune -o -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.mdx' -o -name '*.html' -o -name '*.htm' \) -print0 2>/dev/null; } |

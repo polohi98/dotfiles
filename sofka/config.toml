@@ -1,9 +1,7 @@
-# Matches nvim: catppuccin-mocha on the terminal background.
 [skin]
 name = "catppuccin-mocha"
 background = false
 
-# A is free for other bindings; S picks AGE.
 [keys.table]
 sort_age = []
 

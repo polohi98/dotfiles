@@ -226,7 +226,7 @@ function syncSessions(): void {
     const from = file === row.file && size >= row.offset ? row.offset : 0;
 
     if (from === 0) run("DELETE FROM messages WHERE session = ? AND task = ?", row.id, row.task);
-    const { said, offset } = readSaid(file, from);
+    const { said, nextOffset } = readSaid(file, from);
 
     for (const message of said)
       run(
@@ -245,7 +245,7 @@ function syncSessions(): void {
       file,
       size,
       mtimeMs,
-      offset,
+      nextOffset,
       newest ? localMinute(newest.at) : null,
       row.id,
       row.task,
@@ -255,7 +255,6 @@ function syncSessions(): void {
 
 const Indexed = Type.Object({ number: Type.Number(), file: Text, mtime: Type.Number() });
 
-/** Brings the index up to date with the task files and their linked sessions, and returns the files it could not read. */
 export function refresh(): string[] {
   const files = taskFiles();
 
@@ -383,7 +382,6 @@ function textHits(candidates: Map<number, TaskRow>, query: string): Hit[] {
   return [...hits.values()];
 }
 
-/** Tasks that match the filters, ranked by the free-text query when there is one, else by latest activity. */
 export function search(filters: Filters): Hit[] {
   const candidates = filtered(filters);
   const limit = filters.limit ?? 20;
@@ -428,7 +426,6 @@ const Activity = Type.Object({
   days: Type.Number(),
 });
 
-/** Per task, the linked sessions with messages in the period and the days those messages fall on. */
 export function activity(
   start: string,
   end: string,
@@ -456,7 +453,6 @@ export const activeDays = (start: string, end: string): number =>
 
 const Highest = Type.Object({ highest: Type.Number() });
 
-/** Reserves the next task number, so two pi processes never take the same one. */
 export function claimNumber(): number {
   const highestFile = Math.max(0, ...taskFiles().keys());
 

@@ -1,6 +1,5 @@
 type WriteCallback = (error?: Error | null) => void;
 
-/** Rewrites each string chunk written to stdout, for terminal output that pi offers no hook for. */
 export function rewriteStdout(rewrite: (chunk: string) => string): void {
   const write = process.stdout.write.bind(process.stdout);
 

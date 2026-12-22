@@ -197,9 +197,6 @@ function Picker:layout_full()
     self.list_h = list_h
 
     vim.bo[self.input_buf].buftype = 'nofile'
-    -- The prompt is a plain scratch buffer, so blink.cmp would otherwise offer
-    -- completions and ghost text over the query, and mini.pairs would close
-    -- brackets typed into it.
     vim.b[self.input_buf].completion = false
     vim.b[self.input_buf].minipairs_disable = true
 end

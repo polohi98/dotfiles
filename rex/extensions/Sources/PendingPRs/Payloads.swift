@@ -158,7 +158,6 @@ struct BasePullRequest: Decodable, Sendable {
     let author: Login?
 }
 
-/// One alias of the classify query, which is either a head ref (`h0`) or a base PR list (`b0`).
 struct BranchAlias: Decodable {
     struct Head: Decodable { let associatedPullRequests: Connection<HeadPullRequest> }
     let head: Head?

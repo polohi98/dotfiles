@@ -30,7 +30,6 @@ export type DevtoolsReport = {
   log_path: string;
 };
 
-/** One CDP event as the Helium connection receives it. */
 export interface CdpEvent {
   method: string;
   params: unknown;
@@ -117,7 +116,6 @@ const describe = (arg: RemoteObject) =>
 const at = (url?: string, line?: number) =>
   url ? `${url}${line === undefined ? "" : `:${line + 1}`}` : undefined;
 
-/** Collects console messages and network requests from CDP events of several tabs. */
 export class DevtoolsRecorder {
   readonly console: ConsoleEntry[] = [];
   private readonly requests: RequestEntry[] = [];
@@ -224,8 +222,7 @@ export class DevtoolsRecorder {
     }
   }
 
-  /** Resolves once no event arrived for `quietMs`, or after `capMs`. */
-  async quiet(quietMs = 500, capMs = 5_000) {
+  async waitUntilQuiet(quietMs = 500, capMs = 5_000) {
     const deadline = Date.now() + capMs;
 
     while (Date.now() < deadline && Date.now() - this.lastActivity < quietMs)
