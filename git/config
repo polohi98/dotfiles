@@ -1,13 +1,12 @@
 [user]
-	name = PoLo
-	email = qazh0123@gmail.com
+	name = po.lo
+	email = lochingpo@gmail.com
 
 [core]
 	editor = nvim
 	autocrlf = input
 	filemode = false
 	quotepath = false
-	excludesFile = ~/.config/git/ignore
 
 [init]
 	defaultBranch = main
