@@ -7,7 +7,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { approveWhile } from "./approve.ts";
 
 export interface Llm {
   model: string;
@@ -102,26 +101,22 @@ export class BrowserUse {
         "Jev is not installed. Run `uv tool install git+https://github.com/browser-use/jev-ultrafast.git`.",
       );
 
-    const connect = async () => {
-      const browserUse = new BrowserUse(
-        spawn(
-          join(install.stdout.trim(), "browser-use/bin/python"),
-          [
-            join(import.meta.dirname, "agent.py"),
-            endpoint,
-            background ? "background" : "visible",
-            jevPackages,
-          ],
-          { env: { ...process.env, ANONYMIZED_TELEMETRY: "false" } },
-        ),
-      );
+    const browserUse = new BrowserUse(
+      spawn(
+        join(install.stdout.trim(), "browser-use/bin/python"),
+        [
+          join(import.meta.dirname, "agent.py"),
+          endpoint,
+          background ? "background" : "visible",
+          jevPackages,
+        ],
+        { env: { ...process.env, ANONYMIZED_TELEMETRY: "false" } },
+      ),
+    );
 
-      await browserUse.ready.promise;
+    await browserUse.ready.promise;
 
-      return browserUse;
-    };
-
-    return background ? approveWhile(connect) : connect();
+    return browserUse;
   }
 
   get alive() {
@@ -170,7 +165,7 @@ export class BrowserUse {
     });
   }
 
-  /** Ends the agent's tab and the process. The browser stays open. `SIGINT` also cancels a running task. */
+  /** Ends the process. The browser and the agent's tabs stay open. `SIGINT` also cancels a running task. */
   async close(signal?: "SIGINT") {
     if (this.exited) return;
     const exited = once(this.child, "exit");

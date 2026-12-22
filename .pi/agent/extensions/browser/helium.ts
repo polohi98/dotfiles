@@ -10,6 +10,7 @@ import type { Json } from "../shared/json.ts";
 import { surviveReload } from "../shared/reload.ts";
 import { approveWhile } from "./approve.ts";
 import { type CdpEvent, DevtoolsRecorder } from "./devtools.ts";
+import { type CdpRequest, CdpResponse, OwnTabs } from "./own-tabs.ts";
 
 const USER_DATA_DIR = join(homedir(), "Library/Application Support/net.imput.helium");
 const DEVTOOLS_DOMAINS = ["Runtime", "Log", "Network"];
@@ -29,23 +30,10 @@ const CdpEventMessage = Type.Object({
   sessionId: Type.Optional(Type.String()),
 });
 
-const CdpResponse = Type.Object({
-  id: Type.Number(),
-  result: Type.Optional(Type.Unknown()),
-  error: Type.Optional(Type.Object({ message: Type.String() })),
-});
-
-type CdpResponse = Static<typeof CdpResponse>;
-
 interface Pending {
   resolve: (response: CdpResponse) => void;
   reject: (error: Error) => void;
 }
-
-const AttachedToTarget = Type.Object({
-  sessionId: Type.String(),
-  waitingForDebugger: Type.Boolean(),
-});
 
 const DetachedFromTarget = Type.Object({ sessionId: Type.String() });
 
@@ -57,9 +45,12 @@ const LocalState = Type.Object({
 });
 
 class Cdp {
-  private next = 1;
+  // The agent's requests share this connection and count up from 1.
+  private next = 1_000_000_000;
   private readonly pending = new Map<number, Pending>();
   onEvent?: (event: CdpEvent) => void;
+  onForwardedResponse?: (response: CdpResponse) => void;
+  onClose?: () => void;
 
   private constructor(private readonly ws: WebSocket) {
     ws.onmessage = (event) => {
@@ -74,7 +65,12 @@ class Cdp {
       if (!Value.Check(CdpResponse, message)) return;
       const waiter = this.pending.get(message.id);
 
-      if (!waiter) return;
+      if (!waiter) {
+        this.onForwardedResponse?.(message);
+
+        return;
+      }
+
       this.pending.delete(message.id);
       waiter.resolve(message);
     };
@@ -83,6 +79,7 @@ class Cdp {
       for (const waiter of this.pending.values())
         waiter.reject(new Error("Helium closed the CDP connection"));
       this.pending.clear();
+      this.onClose?.();
     };
   }
 
@@ -132,12 +129,16 @@ class Cdp {
     });
   }
 
+  forward(request: CdpRequest) {
+    this.ws.send(JSON.stringify(request));
+  }
+
   async send(method: string, params: Json = {}, sessionId?: string): Promise<void> {
     await this.call(method, params, sessionId);
   }
 
-  async query<S extends TSchema>(method: string, schema: S): Promise<Static<S>> {
-    const { result } = await this.call(method, {});
+  async query<S extends TSchema>(method: string, schema: S, params: Json = {}): Promise<Static<S>> {
+    const { result } = await this.call(method, params);
 
     if (Value.Check(schema, result)) return result;
 
@@ -204,14 +205,14 @@ async function readEndpoint(): Promise<string | undefined> {
   return lines[1] ? `ws://127.0.0.1:${lines[0]}${lines[1]}` : undefined;
 }
 
-/** The open Helium, or a headless Helium started on the chosen profile. Every tab opened after `open()` renders in the background and can record devtools. */
+/** The open Helium, or a headless Helium started on the chosen profile. The agent gets only its own tabs, which render in the background and can record devtools. */
 export class Helium {
   private recorder: DevtoolsRecorder | undefined;
   private readonly sessions = new Set<string>();
+  private ownTabs: OwnTabs | undefined;
 
   private constructor(
     private readonly cdp: Cdp,
-    readonly endpoint: string,
     readonly label: string,
     private readonly child?: ChildProcess,
     private readonly userAgent?: string,
@@ -237,8 +238,8 @@ export class Helium {
         throw new Error(
           "Helium is open without remote debugging. Turn it on at chrome://inspect/#remote-debugging in Helium, or quit Helium.",
         );
-      const helium = new Helium(cdp, endpoint, "open Helium");
-      await helium.watchNewTabs();
+      const helium = new Helium(cdp, "open Helium");
+      await helium.serveOwnTabs();
 
       return helium;
     }
@@ -290,45 +291,54 @@ export class Helium {
 
     const helium = new Helium(
       cdp,
-      endpoint,
       profile.name,
       child,
       userAgent.replace("HeadlessChrome", "Chrome"),
     );
 
-    await helium.watchNewTabs();
+    await helium.serveOwnTabs();
 
     return helium;
   }
 
-  private async watchNewTabs() {
+  /** The CDP endpoint for the agent. */
+  get endpoint() {
+    if (!this.ownTabs) throw new Error("Helium is not ready.");
+
+    return this.ownTabs.endpoint;
+  }
+
+  private async serveOwnTabs() {
+    const ownTabs = await OwnTabs.serve(
+      (request) => this.cdp.forward(request),
+      (targetId) => this.prepare(targetId),
+    );
+
+    this.ownTabs = ownTabs;
+    this.cdp.onForwardedResponse = (response) => void ownTabs.respond(response);
+    this.cdp.onClose = () => ownTabs.close();
     this.cdp.onEvent = (event) => {
       const { method, params, sessionId } = event;
 
-      if (method === "Target.attachedToTarget" && Value.Check(AttachedToTarget, params)) {
-        const attached = params.sessionId;
+      if (sessionId && this.sessions.has(sessionId)) {
+        this.recorder?.handle(event, sessionId);
 
-        if (params.waitingForDebugger)
-          this.prepare(attached)
-            .catch(() => undefined)
-            .then(() => this.cdp.send("Runtime.runIfWaitingForDebugger", {}, attached))
-            .catch(() => undefined);
-        else
-          this.cdp.send("Target.detachFromTarget", { sessionId: attached }).catch(() => undefined);
-      } else if (method === "Target.detachedFromTarget" && Value.Check(DetachedFromTarget, params))
+        return;
+      }
+
+      if (method === "Target.detachedFromTarget" && Value.Check(DetachedFromTarget, params))
         this.sessions.delete(params.sessionId);
-      else if (sessionId && this.sessions.has(sessionId)) this.recorder?.handle(event, sessionId);
+      ownTabs.notify(event);
     };
-
-    await this.cdp.send("Target.setAutoAttach", {
-      autoAttach: true,
-      waitForDebuggerOnStart: true,
-      flatten: true,
-      filter: [{ type: "page" }],
-    });
   }
 
-  private async prepare(sessionId: string) {
+  private async prepare(targetId: string) {
+    const { sessionId } = await this.cdp.query(
+      "Target.attachToTarget",
+      Type.Object({ sessionId: Type.String() }),
+      { targetId, flatten: true },
+    );
+
     this.sessions.add(sessionId);
     // Chromium throttles rendering in background tabs.
     await this.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);

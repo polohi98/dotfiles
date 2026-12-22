@@ -1,4 +1,5 @@
 local terminal = 'com.superlogical.terminal'
+local viewer = 'local.mdview'
 local home = os.getenv 'HOME'
 -- The Rex server's PATH has no mise shims.
 local shims = home .. '/.local/share/mise/shims/'
@@ -46,7 +47,10 @@ local function shell_block(spec)
     return rex.layout.block { flavor = terminal .. '.shell', label = spec.label, options = { cwd = spec.cwd, command = spec.command } }
 end
 
-local function process() return must(rex.block.call(terminal, 'process')) end
+local function process()
+    local viewed = rex.block.call(viewer, 'directory')
+    return viewed and { foreground = { cwd = viewed.path } } or must(rex.block.call(terminal, 'process'))
+end
 
 -- Rex reports no cwd for a process that another user owns, such as login, su, or sudo.
 local function first_cwd(processes)
@@ -110,24 +114,26 @@ local function sessions_by_recency()
     return sessions
 end
 
-local function picker_rows(current)
-    local rows, current_row, open = {}, nil, {}
+local function session_items(current)
+    local items, current_item, open = {}, nil, {}
     for _, session in ipairs(sessions_by_recency()) do
         open[session.label] = true
         if session.cwd then open[tilde_path(session.cwd)] = true end
-        local row = { kind = 'session', session_id = session.session_id, label = session.label }
+        local item = { id = session.session_id, title = session.label, icon = 'terminal' }
         if session.session_id == current then
-            current_row = row
+            item.detail = 'current'
+            current_item = item
         else
-            rows[#rows + 1] = row
+            items[#items + 1] = item
         end
     end
-    rows[#rows + 1] = current_row
+    items[#items + 1] = current_item
     for dir in exec_stdout({ zoxide, 'query', '--list' }):gmatch '[^\n]+' do
+        if #items == 2000 then break end
         local label = tilde_path(dir)
-        if not open[label] then rows[#rows + 1] = { kind = 'dir', dir = dir, label = label } end
+        if not open[label] then items[#items + 1] = { id = dir, title = label, icon = 'folder' } end
     end
-    return rows
+    return items
 end
 
 local function exists(path)
@@ -245,26 +251,37 @@ local function hide_other_panels(window_id, shown_block_id)
 end
 
 -- https://www.superlogical.com/rex/docs/customize/resume-rules
-rex.set('resume.trust.lazygit', { command = { 'lazygit' } })
-rex.set('resume.trust.sofka', { command = { 'sofka' } })
+rex.set('resume.trust.lazygit', { command = { 'lazygit' }, detect = true, flags = { ['-p'] = { 'keep', values = 1 } } })
+rex.set('resume.trust.sofka', { command = { 'sofka' }, detect = true })
 rex.set('resume.trust.nvim', {
     command = { 'nvim' },
+    detect = true,
     flags = { ['--cmd'] = { 'keep', values = 1 }, ['-c'] = { 'keep', values = 1 } },
 })
 
--- lazygit, sofka, and nvim do not report OSC 7577, so the panel reports for them with its own pid and then execs them.
--- https://www.superlogical.com/rex/docs/build/program-resume#a-wrapper-to-make-any-program-resume
-local report_resume_then_exec = [[
-if [ -n "$OSC7577_TOKEN" ]; then
-  b64() { printf %s "$1" | base64 | tr -d '\n'; }
-  argv=$(for a in "$@"; do b64 "$a"; echo; done | paste -sd, -)
-  body="pid=$$:time=$(date +%s):argv=$argv:cwd=$(b64 "$(pwd)")"
-  mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | shasum -a 256 | cut -c1-64)
-  printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac" > /dev/tty
-  unset OSC7577_TOKEN
-fi
-exec "$@"
-]]
+local panel_programs = { Lazygit = 'lazygit', Neovim = 'nvim', Sofka = 'sofka' }
+
+local function runs_program(block_process, program)
+    if block_process.foreground and block_process.foreground.name == program then return true end
+    for _, ancestor in ipairs(block_process.ancestors or {}) do
+        if ancestor.name == program then return true end
+    end
+    return false
+end
+
+-- Rex restores a panel as a plain shell when it cannot resume the program, for example after its folder is deleted.
+local function close_dead_panels(ctx)
+    local closed_focused = false
+    for _, block in ipairs(must(rex.session.list_blocks {}).blocks) do
+        local program = panel_programs[(block.label or ''):match '^%a+']
+        local block_process = program and rex.call('block.method', { session_id = ctx.session_id, block_id = block.block_id, method = 'process', args = {} })
+        if block_process and not runs_program(block_process, program) then
+            must(rex.call('block.close', { session_id = ctx.session_id, block_id = block.block_id }))
+            closed_focused = closed_focused or block.block_id == ctx.block_id
+        end
+    end
+    return closed_focused
+end
 
 local function new_panel(spec)
     must(rex.session.new_layer {
@@ -274,7 +291,7 @@ local function new_panel(spec)
         layout = shell_block {
             label = spec.label,
             cwd = spec.cwd,
-            command = { '/bin/sh', '-c', report_resume_then_exec, 'sh', unpack(spec.command) },
+            command = spec.command,
         },
     })
 end
@@ -376,23 +393,24 @@ action {
     end,
 }
 
-action {
+-- rex.ui.pick fails inside pcall, so this uses rex.action instead of the action wrapper.
+rex.action {
     name = 'session_picker',
     title = 'Pick Session',
     run = function(ctx)
-        if not ctx.client_id then error('Pick Session runs from the Rex app', 0) end
-        local request = rex.json.encode {
-            client = ctx.client_id,
-            session = ctx.session_id,
-            rows = picker_rows(ctx.session_id),
-            path = rex_bin_dir,
+        local picked, reason, detail = rex.ui.pick {
+            title = 'Sessions',
+            placeholder = 'Switch session or open directory',
+            items = session_items(ctx.session_id),
         }
-        local sent = must(rex.exec({ 'nc', '-U', home .. '/Library/Caches/rex-session-picker.sock' }, { stdin = request .. '\n', timeout = 2 }))
-        if not sent.ok then error('Rex does not load the session picker. Run `just rex`, then reopen Rex.', 0) end
+        if reason == 'cancelled' or reason == 'timeout' then return end
+        if not picked then error(detail or ('Rex cannot show the session picker: ' .. reason), 0) end
+        if picked:sub(1, 1) == '/' then return open_session(picked) end
+        return select_session(picked)
     end,
 }
 
-local mdview_socket = home .. '/Library/Caches/rex-mdview.sock'
+rex.plugin { name = 'mdview', module = 'mdview' }
 
 -- Newest first, so a file that an agent just wrote is on top. Outside a git repository, find looks four levels down.
 local list_previewable = [[
@@ -415,26 +433,11 @@ local function pick_previewable()
     return rex.ui.pick { title = 'Preview', placeholder = 'Filter files', items = items }
 end
 
--- The pane only keeps the socket open: the extension draws the viewer over it, and closing either side ends both.
--- nc half-closes the socket when its stdin ends, so cat keeps stdin open until the pane's terminal closes.
-local function preview_pane(ctx, path, label)
-    local hello = rex.json.encode { path = path, session = ctx.session_id, search_path = rex_bin_dir }
-    return shell_block {
-        label = label,
-        command = {
-            '/bin/bash',
-            '-c',
-            [[exec /usr/bin/nc -U "$1" < <(printf '{"block":"%s","open":%s}\n' "$REX_BLOCK" "$0"; exec cat)]],
-            hello,
-            mdview_socket,
-        },
-    }
-end
+local function viewer_block(path, label) return rex.layout.block { flavor = viewer .. '.viewer', label = label, options = { path = path } } end
 
-local function focused_mdview(ctx)
+local function focused_viewer(ctx)
     for _, entry in ipairs(view_blocks()) do
-        local label = entry.block.label
-        if entry.block.block_id == ctx.block_id and (label == 'mdview' or (label or ''):match '^mdview ') then return true end
+        if entry.block.block_id == ctx.block_id then return entry.block.creator_name == viewer end
     end
 end
 
@@ -442,18 +445,18 @@ end
 rex.action {
     name = 'mdview',
     title = 'Preview Markdown or HTML',
-    description = 'Pick a file under the focused pane, and show it in a split, in a floating pane with float=true, or over the whole tab with full=true. A full preview opened from a Neovim panel closes when that panel hides. Run it in a preview to close that preview.',
+    description = 'Pick a file under the focused pane. Show markdown in a split, in a floating pane with float=true, or over the whole tab with full=true, and HTML in the browser. A full preview opened from a Neovim panel closes when that panel hides. Run it in a preview to close that preview.',
     args = { path = 'string?', float = 'boolean?', full = 'boolean?' },
     run = function(ctx, args)
-        if focused_mdview(ctx) then return must(rex.call('block.close', { session_id = ctx.session_id, block_id = ctx.block_id })) end
-        if not must(rex.exec { '/bin/test', '-S', mdview_socket }).ok then error('Rex does not load mdview. Run `just rex`, then reopen Rex.', 0) end
+        if focused_viewer(ctx) then return must(rex.call('block.close', { session_id = ctx.session_id, block_id = ctx.block_id })) end
         local path = args.path or pick_previewable()
         if not path then return end
+        if path:lower():match '%.x?html?$' then return must(rex.exec { 'open', path }) end
         if args.full then
-            local layout = preview_pane(ctx, path, neovim_viewer_label(ctx.block_id))
+            local layout = viewer_block(path, neovim_viewer_label(ctx.block_id))
             return must(rex.session.new_layer { bounds = { 0, 0, 1, 1 }, layout = layout, focus = true })
         end
-        local layout = preview_pane(ctx, path, 'mdview')
+        local layout = viewer_block(path, 'mdview')
         if args.float then return must(rex.session.new_layer { bounds = { 0.5, 0.04, 0.48, 0.92 }, layout = layout, focus = true }) end
         must(rex.session.new_split { anchor_id = ctx.block_id, direction = 'horizontal', side = 'after', layout = layout, focus = true })
     end,
@@ -481,6 +484,7 @@ action {
     name = 'lazygit',
     title = 'Open Lazygit',
     run = function(ctx)
+        if close_dead_panels(ctx) then return end
         local bounds = { 0.02, 0.02, 0.96, 0.96 }
         local label = 'Lazygit'
         local blocks = must(rex.session.list_blocks {}).blocks
@@ -503,7 +507,10 @@ action {
         if not lazygit then
             local cwd = work_folder(require_cwd())
             hide_other_panels(window_id)
-            new_panel { window_id = window_id, bounds = bounds, label = label, cwd = cwd, command = { 'lazygit' } }
+            local repo = must(rex.exec({ 'git', 'rev-parse', '--show-toplevel' }, { cwd = cwd }))
+            -- Rex resumes a program in $HOME when its folder is gone. With -p, lazygit exits there, so the panel closes.
+            local command = repo.ok and { 'lazygit', '-p', (repo.stdout:gsub('\n$', '')) } or { 'lazygit' }
+            new_panel { window_id = window_id, bounds = bounds, label = label, cwd = cwd, command = command }
         elseif lazygit.block_id == ctx.block_id then
             hide_panel(lazygit, nil, window_id)
         else
@@ -549,7 +556,10 @@ action {
 action {
     name = 'sofka',
     title = 'Toggle Sofka',
-    run = function(ctx) toggle_panel(ctx, { label = 'Sofka', bounds = { 0.02, 0.02, 0.96, 0.96 }, command = { 'sofka' } }) end,
+    run = function(ctx)
+        if close_dead_panels(ctx) then return end
+        toggle_panel(ctx, { label = 'Sofka', bounds = { 0.02, 0.02, 0.96, 0.96 }, command = { 'sofka' } })
+    end,
 }
 
 -- Neovim reads an address with a colon as host:port, so the socket name drops the "block:" prefix.
@@ -559,6 +569,7 @@ action {
     name = 'nvim',
     title = 'Toggle Neovim',
     run = function(ctx)
+        if close_dead_panels(ctx) then return end
         local labels = {}
         for _, block in ipairs(must(rex.session.list_blocks {}).blocks) do
             labels[block.block_id] = block.label or ''
@@ -580,6 +591,8 @@ action {
                 'let g:opaque_background = v:true',
                 '--cmd',
                 ('lua vim.fn.serverstart(%q .. vim.env.REX_BLOCK:match %q .. ".sock")'):format(nvim_socket_prefix, block_id_suffix),
+                '-c',
+                ('lua require("rex_panel").restore(%q)'):format(cwd),
                 '-c',
                 open_last_edit,
             },

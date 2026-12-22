@@ -129,7 +129,7 @@ rex-settings-load:
     if was_running:
         subprocess.run(["/usr/bin/open", "-b", "{{ rex_domain }}"], env={}, check=True)
 
-# Rex app extensions, such as the ⌘K session picker and the ⌃M markdown viewer: `just rex` patches Rex, `just rex unpatch`
+# Rex app extensions, such as the ⇧⌘S pending PRs card: `just rex` patches Rex, `just rex unpatch`
 mod rex "rex/extensions"
 
 # Build the zsh prompt and install it to ~/.local/bin, where zsh finds it
