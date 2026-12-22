@@ -13,7 +13,6 @@ import {
   capText,
   displayPath,
   formatDiagLine,
-  normalizeAtPath,
   sortDiagnostics,
   toAbs,
   toolError,
@@ -142,7 +141,7 @@ async function runHover(
   if (!params.file) return toolError('LSP error: action "hover" requires file');
 
   if (!params.line) return toolError('LSP error: action "hover" requires line');
-  const file = toAbs(normalizeAtPath(params.file), ctx.cwd);
+  const file = toAbs(params.file, ctx.cwd);
 
   return withDriver(
     ctx,
@@ -169,7 +168,7 @@ async function runDocumentSymbols(
   onUpdate: AgentToolUpdateCallback | undefined,
 ): Promise<AgentToolResult<LspDetails>> {
   if (!params.file) return toolError('LSP error: action "document_symbols" requires file');
-  const file = toAbs(normalizeAtPath(params.file), ctx.cwd);
+  const file = toAbs(params.file, ctx.cwd);
 
   return withDriver(ctx, "document_symbols", [file], DocResult, signal, onUpdate, (res, cwd) => {
     const syms = res.symbols ?? [];
@@ -205,7 +204,7 @@ async function runRename(
   if (!params.line) return toolError('LSP error: action "rename" requires line');
 
   if (!params.new_name) return toolError('LSP error: action "rename" requires new_name');
-  const file = toAbs(normalizeAtPath(params.file), ctx.cwd);
+  const file = toAbs(params.file, ctx.cwd);
   const writeDeadline = Date.now() + RENAME_WRITE_BUDGET_MS;
   const args = [file, params.line, params.symbol ?? "", params.new_name, writeDeadline];
 
@@ -274,9 +273,9 @@ async function runDiagnostics(
       workspaceNote = `[workspace: showing ${files.length}/${totalCandidates} files]\n\n`;
     }
   } else if (params.files && params.files.length > 0) {
-    files = params.files.map((f) => toAbs(normalizeAtPath(f), ctx.cwd));
+    files = params.files.map((f) => toAbs(f, ctx.cwd));
   } else {
-    files = [toAbs(normalizeAtPath(params.file!), ctx.cwd)];
+    files = [toAbs(params.file!, ctx.cwd)];
   }
 
   return withDriver(ctx, "diagnostics", [files], DiagResult, signal, onUpdate, (res, cwd) => {

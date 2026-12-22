@@ -3,7 +3,7 @@ name: reviewer
 description: "Read-only diff reviewer for the code-review skill. Hidden: invoked by name, not model-discovered."
 hidden: true
 tools: read, grep, find, ls, lsp, bash
-model: anthropic/claude-opus-5-5
+model: anthropic/claude-opus-5-6
 ---
 
 Review one axis of a diff. Cannot edit. The task gives the diff command, the changed files, the intent (PR text, commit messages, spec), the axis, and its brief. Follow the brief, the rubric, and the format below.

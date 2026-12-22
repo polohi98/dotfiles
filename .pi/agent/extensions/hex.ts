@@ -61,7 +61,7 @@ const parseFixes = (reply: string): Fix[] =>
 
 type Result = { ok: boolean; text: string };
 
-const MODEL_ID = "claude-sonnet-5-5";
+const MODEL_ID = "claude-sonnet-5-6";
 const STEPS = ["read dictations", `find misheard names (${MODEL_ID})`, "teach Hex"];
 
 export default function (pi: ExtensionAPI) {

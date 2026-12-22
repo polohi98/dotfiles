@@ -164,7 +164,7 @@ function sessionDigest(ctx: ExtensionContext, pendingRequest?: string) {
 }
 
 function nameRequest(ctx: ExtensionContext, text: string): SideChannelOpts {
-  const model = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-5");
+  const model = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-6");
 
   return {
     usageKind: "auto-rename",

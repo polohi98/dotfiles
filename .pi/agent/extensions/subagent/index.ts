@@ -1322,7 +1322,7 @@ export default function (pi: ExtensionAPI) {
 
       const model =
         agent.model ??
-        (ctx.model?.provider === "anthropic" ? "anthropic/claude-sonnet-5-5" : undefined) ??
+        (ctx.model?.provider === "anthropic" ? "anthropic/claude-sonnet-5-6" : undefined) ??
         (ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined);
 
       const target = `sub-${agent.name}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;

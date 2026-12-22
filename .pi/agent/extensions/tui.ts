@@ -694,7 +694,12 @@ const installWideMermaid = (pi: ExtensionAPI) => {
     (markdown, context) => {
       const mode = pi.getSettings().markdown?.mermaid ?? "streaming";
 
-      if (!theme || mode === "off" || (context.isStreaming && mode !== "streaming"))
+      if (
+        !theme ||
+        mode === "off" ||
+        (context.isStreaming && mode !== "streaming") ||
+        !/mermaid/i.test(markdown)
+      )
         return markdown;
       const activeTheme = theme;
       const out: string[] = [];

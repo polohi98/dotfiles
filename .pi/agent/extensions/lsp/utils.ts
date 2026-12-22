@@ -119,8 +119,6 @@ export const displayPath = (abs: string, cwd: string): string => {
 export const toAbs = (p: string, cwd: string): string =>
   path.isAbsolute(p) ? p : path.resolve(cwd, p);
 
-export const normalizeAtPath = (p: string): string => (p.startsWith("@") ? p.slice(1) : p);
-
 const Severity = Type.Union([
   Type.Literal("error"),
   Type.Literal("warn"),

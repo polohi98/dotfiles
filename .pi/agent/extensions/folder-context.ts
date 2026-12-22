@@ -101,7 +101,7 @@ export default function (pi: ExtensionAPI) {
 
     const { path: rawPath, offset, limit } = event.input;
 
-    const absPath = resolve(ctx.cwd, rawPath.replace(/^@/, "").replace(/^~(?=$|\/)/, homedir()));
+    const absPath = resolve(ctx.cwd, rawPath.replace(/^~(?=$|\/)/, homedir()));
 
     const rel = relative(ctx.cwd, absPath);
 

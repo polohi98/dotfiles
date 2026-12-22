@@ -119,7 +119,7 @@ Reply with one JSON object and nothing else:
 {"summary": "", "highlights": [""]}`;
 
 function writerModel(ctx: ExtensionContext): Model<Api> {
-  const sonnet = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-5");
+  const sonnet = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-6");
   const model = sonnet && ctx.modelRegistry.hasConfiguredAuth(sonnet) ? sonnet : ctx.model;
 
   if (!model) throw new Error("No model is available to write the memory record.");

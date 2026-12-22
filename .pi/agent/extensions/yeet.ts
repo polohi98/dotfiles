@@ -41,7 +41,7 @@ export default function (pi: ExtensionAPI) {
       return;
     }
 
-    const yeetModel = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-5");
+    const yeetModel = ctx.modelRegistry.find("anthropic", "claude-sonnet-5-6");
 
     if (!yeetModel || !ctx.modelRegistry.hasConfiguredAuth(yeetModel)) {
       ctx.ui.notify("/yeet: no configured commit-message model", "error");

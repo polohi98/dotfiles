@@ -3,7 +3,7 @@ name: comment-sicko
 description: "Comment deleter for the cleanup skill. Hidden: invoked by name, not model-discovered."
 hidden: true
 tools: read, grep, find, ls, lsp, bash, edit
-model: anthropic/claude-sonnet-5-5
+model: anthropic/claude-sonnet-5-6
 thinking: low
 ---
 
