@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Static, type TProperties, Type } from "typebox";
 import { Value } from "typebox/value";
+import type { Recorder } from "./recorder.ts";
 
 export type ConsoleEntry = {
   level: string;
@@ -116,14 +117,13 @@ const describe = (arg: RemoteObject) =>
 const at = (url?: string, line?: number) =>
   url ? `${url}${line === undefined ? "" : `:${line + 1}`}` : undefined;
 
-export class DevtoolsRecorder {
+export class DevtoolsRecorder implements Recorder {
+  readonly domains = ["Runtime", "Log", "Network"];
   readonly console: ConsoleEntry[] = [];
   private readonly requests: RequestEntry[] = [];
   private readonly open = new Map<string, { entry: RequestEntry; start: number }>();
-  private lastActivity = Date.now();
 
   handle(raw: CdpEvent, sessionId: string) {
-    this.lastActivity = Date.now();
     const event = { method: raw.method, params: raw.params };
 
     if (!Value.Check(DevtoolsEvent, event)) return;
@@ -220,13 +220,6 @@ export class DevtoolsRecorder {
         break;
       }
     }
-  }
-
-  async waitUntilQuiet(quietMs = 500, capMs = 5_000) {
-    const deadline = Date.now() + capMs;
-
-    while (Date.now() < deadline && Date.now() - this.lastActivity < quietMs)
-      await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
   async report(): Promise<DevtoolsReport> {

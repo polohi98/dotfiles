@@ -111,6 +111,7 @@ async def main():
         env = await browser.start()
         os.environ["BU_NAME"] = env["BU_NAME"]
         from browser_harness import helpers
+
         from jev import jev_tools
 
         send(type="ready")
@@ -123,6 +124,10 @@ async def main():
                     await asyncio.to_thread(helpers.wait_for_load)
                 event = {"status": "done"}
                 if goal := request.get("goal"):
+                    if url:
+                        goal = (
+                            f"The current tab is open at {url}. Start there.\n\n{goal}"
+                        )
                     if agent is None:
                         llm = anthropic(request["llm"])
                         agent = Agent(

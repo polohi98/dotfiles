@@ -1,20 +1,20 @@
+import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { registerToggle } from "../shared/toggle.ts";
+import { resolveAnthropic } from "./anthropic.ts";
 import { BrowserUse, type Llm } from "./bridge.ts";
-import type { DevtoolsReport } from "./devtools.ts";
+import { type DevtoolsReport, DevtoolsRecorder } from "./devtools.ts";
+import { HarRecorder } from "./har.ts";
 import { Helium, resolveProfile } from "./helium.ts";
+import { REVERSE_API_TOOL, registerReverseApi } from "./reverse-api.ts";
 
 const TOOL_NAME = "browser";
+const TOGGLED_TOOLS = [TOOL_NAME, REVERSE_API_TOOL];
 
 async function resolveLlm(ctx: ExtensionContext): Promise<Llm> {
-  const model = ctx.modelRegistry.find("anthropic", "claude-haiku-5-5");
-  const auth = model && (await ctx.modelRegistry.getApiKeyAndHeaders(model));
-
-  if (!model || !auth?.ok || !auth.apiKey)
-    throw new Error("anthropic/claude-haiku-5-5 is unavailable. Log in to Anthropic with /login.");
-
+  const anthropic = await resolveAnthropic(ctx);
   const jev = await ctx.modelRegistry.getProviderAuth("typesafe");
 
   if (!jev?.auth.apiKey)
@@ -22,12 +22,7 @@ async function resolveLlm(ctx: ExtensionContext): Promise<Llm> {
       "Jev is unavailable. Add the TypeSafe key to the keychain as `typesafe-api-key`.",
     );
 
-  return {
-    model: model.id,
-    key: auth.apiKey,
-    jevKey: jev.auth.apiKey,
-    oauth: ctx.modelRegistry.isUsingOAuth(model),
-  };
+  return { ...anthropic, jevKey: jev.auth.apiKey };
 }
 
 const params = Type.Object({
@@ -35,7 +30,7 @@ const params = Type.Object({
     Type.String({
       minLength: 1,
       description:
-        "One natural-language goal with every value it needs and the answer it must return, e.g. 'Search one-way flights from Zurich to London on 2026-12-20 for one adult and list the three cheapest'. Omit it to only open `url` with `devtools`.",
+        "One natural-language goal with every value it needs and the answer it must return, e.g. 'Search one-way flights from Zurich to London on 2026-12-20 for one adult and list the three cheapest'. Omit it to only open `url` with `devtools` or `har`.",
     }),
   ),
   url: Type.Optional(Type.String({ description: "Page to open before the task starts." })),
@@ -49,6 +44,12 @@ const params = Type.Object({
     Type.Boolean({
       description:
         "Also report the console messages and network requests of this call, as the developer tools show them.",
+    }),
+  ),
+  har: Type.Optional(
+    Type.Boolean({
+      description:
+        "Save the API traffic of this call, with headers, cookies, and bodies, to a HAR file for the `reverse-api` skill.",
     }),
   ),
 });
@@ -96,10 +97,11 @@ export default function (pi: ExtensionAPI) {
   const offerTool = (offered: boolean, ctx: ExtensionContext) => {
     const active = pi.getActiveTools();
 
-    if (active.includes(TOOL_NAME) !== offered)
-      pi.setActiveTools(
-        offered ? [...active, TOOL_NAME] : active.filter((name) => name !== TOOL_NAME),
-      );
+    if (TOGGLED_TOOLS.some((name) => active.includes(name) !== offered)) {
+      const others = active.filter((name) => !TOGGLED_TOOLS.includes(name));
+      pi.setActiveTools(offered ? [...others, ...TOGGLED_TOOLS] : others);
+    }
+
     showStatus(ctx);
   };
 
@@ -107,11 +109,14 @@ export default function (pi: ExtensionAPI) {
     name: TOOL_NAME,
     label: "Browser tool",
     onStart: offerTool,
-    onChange: async (enabled, ctx) => {
-      if (!enabled) await closeHelium();
-      offerTool(enabled, ctx);
-    },
+    onChange: (_enabled, ctx) => ctx.reload(),
   });
+
+  pi.on("resources_discover", () =>
+    toggle.isEnabled() ? { skillPaths: [join(import.meta.dirname, "skills")] } : {},
+  );
+
+  registerReverseApi(pi);
 
   pi.on("session_shutdown", closeHelium);
 
@@ -137,7 +142,8 @@ export default function (pi: ExtensionAPI) {
       "The user turned this tool on to give you full control of the browser, so take every step that their request needs without asking first. " +
       "Pass `url` to start there. Without `url`, it continues on the page and with the memory of the previous browser call in the same turn. " +
       "Returns the status, the browser agent's answer, and the steps taken. The answer is the browser agent's own claim, so make sure that it holds before you rely on it. " +
-      "Set `devtools` to also get the console errors and warnings and the failed network requests, like the browser's developer tools. With `devtools` and `url` but no `goal`, it only opens the page and reports them.",
+      "Set `devtools` to also get the console errors and warnings and the failed network requests, like the browser's developer tools. With `devtools` and `url` but no `goal`, it only opens the page and reports them. " +
+      "Set `har` to record the site's API traffic, so that the `reverse-api` skill can turn it into an API client.",
     parameters: params,
     outputSchema: Type.Object({
       status: Type.Union([Type.Literal("done"), Type.Literal("blocked"), Type.Literal("error")]),
@@ -177,6 +183,13 @@ export default function (pi: ExtensionAPI) {
           }),
         }),
       ),
+      har: Type.Optional(
+        Type.Object({
+          run_id: Type.String({ description: "ID for `reverse_api`" }),
+          path: Type.String({ description: "HAR file. It holds live credentials." }),
+          requests: Type.Number(),
+        }),
+      ),
       elapsed_ms: Type.Number(),
     }),
     renderCall(args, theme, context) {
@@ -201,8 +214,8 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, params, signal, onUpdate, ctx) {
       const goal = params.goal;
 
-      if (!goal && !(params.devtools && params.url))
-        throw new Error("Pass a goal, or devtools: true with a url.");
+      if (!goal && !((params.devtools || params.har) && params.url))
+        throw new Error("Pass a goal, or a url with devtools: true or har: true.");
 
       const run = async () => {
         const llm = goal ? await resolveLlm(ctx) : undefined;
@@ -220,7 +233,10 @@ export default function (pi: ExtensionAPI) {
         if (!browserUse?.alive)
           browserUse = await BrowserUse.start(browser.endpoint, browser.isUsersHelium);
         const started = Date.now();
-        const recorder = params.devtools ? await browser.recordDevtools() : undefined;
+        const devtoolsRecorder = params.devtools ? new DevtoolsRecorder() : undefined;
+        const harRecorder = params.har ? new HarRecorder(browser.responseBody) : undefined;
+        const recorders = [devtoolsRecorder, harRecorder].filter((r) => r !== undefined);
+        await browser.record(recorders);
 
         try {
           const steps: string[] = [];
@@ -237,18 +253,19 @@ export default function (pi: ExtensionAPI) {
             signal,
           );
 
-          await recorder?.waitUntilQuiet();
-          const devtools = await recorder?.report();
+          if (recorders.length) await browser.waitUntilQuiet();
+          const devtools = await devtoolsRecorder?.report();
+          const har = await harRecorder?.save();
 
-          return { outcome, steps, devtools, elapsed: Date.now() - started };
+          return { outcome, steps, devtools, har, elapsed: Date.now() - started };
         } finally {
-          if (recorder) await browser.stopDevtools();
+          await browser.stopRecording();
         }
       };
 
       const pending = queue.then(run);
       queue = pending.catch(() => undefined);
-      const { outcome, steps, devtools, elapsed } = await pending;
+      const { outcome, steps, devtools, har, elapsed } = await pending;
 
       const summary = `${outcome.status} · ${steps.length} steps · ${(elapsed / 1000).toFixed(1)} s · ${outcome.url}`;
 
@@ -262,6 +279,7 @@ export default function (pi: ExtensionAPI) {
               `Title: ${outcome.title}`,
               ...steps.map((line, i) => `${i + 1}. ${line}`),
               ...(devtools ? formatDevtools(devtools) : []),
+              ...(har ? [`HAR: run ${har.run_id}, ${har.requests} requests, ${har.path}`] : []),
               ...(outcome.result ? ["Result:", outcome.result] : []),
             ].join("\n"),
           },
@@ -275,6 +293,7 @@ export default function (pi: ExtensionAPI) {
           ...(outcome.result && { result: outcome.result }),
           steps,
           ...(devtools && { devtools }),
+          ...(har && { har }),
           elapsed_ms: elapsed,
         },
         ...(outcome.status === "error" && { isError: true }),

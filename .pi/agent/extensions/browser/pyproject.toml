@@ -1,3 +1,6 @@
 [tool.pyrefly]
 python-interpreter-path = "../../../../../.local/share/mise/installs/pipx-browser-use/latest/browser-use/bin/python"
 site-package-path = ["../../../../../.local/share/uv/tools/jev-ultrafast/lib/python3.13/site-packages"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["jev"]

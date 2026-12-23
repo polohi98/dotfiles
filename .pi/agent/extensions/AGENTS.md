@@ -32,7 +32,7 @@ Before you change pi-native behavior, read the relevant docs in the installed `@
 - **`quiet-bash.ts`** — sends large `bash` output to a log, except output from commands that read files, diffs, or search hits, and the agent gets its start, its end, and the log path.
 - **`ask/`** — structured choices when a request needs clarification, under the agent's report of what it found, with the answers shown in the transcript in the same style as user messages.
 - **`memory/`** — on `/log`, or when the user asks to log, close, find, or review work, keeps numbered tasks in the Obsidian vault linked to every pi session that worked on them, searches them by time, status, project, tag, and text across the tasks and their sessions, writes week, month, or year reviews on `/review`, offers to log a new branch's work on `/wt done`, and shows the task of the session or worktree in the footer.
-- **`browser/`** — on `/browser`, offers a background browser-use agent on your Helium profile, in tabs of its own while you use yours, that finishes web tasks such as searches, forms, and data extraction without permission prompts, for one session or, with `/browser repo`, as the default for a repository and all its worktrees, and shows `browser:` in the footer while it is on.
+- **`browser/`** — on `/browser`, offers a background browser-use agent on your Helium profile, in tabs of its own while you use yours, that finishes web tasks such as searches, forms, and data extraction without permission prompts, and a skill that turns a website into an API client from its recorded traffic, for one session or, with `/browser repo`, as the default for a repository and all its worktrees, and shows `browser:` in the footer while it is on.
 
 ### Cleaner context
 

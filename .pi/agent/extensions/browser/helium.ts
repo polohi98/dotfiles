@@ -9,11 +9,13 @@ import { Value } from "typebox/value";
 import type { Json } from "../shared/json.ts";
 import { surviveReload } from "../shared/reload.ts";
 import { approveRemoteDebuggingWhile } from "./approve.ts";
-import { type CdpEvent, DevtoolsRecorder } from "./devtools.ts";
+import type { CdpEvent } from "./devtools.ts";
+import { ResponseBody } from "./har.ts";
 import { type CdpRequest, CdpResponse, OwnTabs } from "./own-tabs.ts";
+import type { Recorder } from "./recorder.ts";
 
 const USER_DATA_DIR = join(homedir(), "Library/Application Support/net.imput.helium");
-const DEVTOOLS_DOMAINS = ["Runtime", "Log", "Network"];
+const MAX_POST_DATA_BYTES = 10_000_000;
 
 const children = surviveReload("browser-helium-children", () => {
   const set = new Set<ChildProcess>();
@@ -137,8 +139,13 @@ class Cdp {
     await this.call(method, params, sessionId);
   }
 
-  async query<S extends TSchema>(method: string, schema: S, params: Json = {}): Promise<Static<S>> {
-    const { result } = await this.call(method, params);
+  async query<S extends TSchema>(
+    method: string,
+    schema: S,
+    params: Json = {},
+    sessionId?: string,
+  ): Promise<Static<S>> {
+    const { result } = await this.call(method, params, sessionId);
 
     if (Value.Check(schema, result)) return result;
 
@@ -205,7 +212,8 @@ async function readEndpoint(): Promise<string | undefined> {
 }
 
 export class Helium {
-  private recorder: DevtoolsRecorder | undefined;
+  private recorders: readonly Recorder[] = [];
+  private lastRecorded = 0;
   private readonly sessions = new Set<string>();
   private ownTabs: OwnTabs | undefined;
 
@@ -318,7 +326,9 @@ export class Helium {
       const { method, params, sessionId } = event;
 
       if (sessionId && this.sessions.has(sessionId)) {
-        this.recorder?.handle(event, sessionId);
+        this.lastRecorded = Date.now();
+
+        for (const recorder of this.recorders) recorder.handle(event, sessionId);
 
         return;
       }
@@ -347,28 +357,51 @@ export class Helium {
         sessionId,
       );
 
-    if (this.recorder) await this.toggleDevtools(sessionId, "enable");
+    await this.enableRecording(sessionId);
   }
 
-  private toggleDevtools(sessionId: string, action: "enable" | "disable") {
+  private get recordedDomains() {
+    return [...new Set(this.recorders.flatMap((recorder) => recorder.domains))];
+  }
+
+  private enableRecording(sessionId: string) {
     return Promise.all(
-      DEVTOOLS_DOMAINS.map((domain) =>
-        this.cdp.send(`${domain}.${action}`, {}, sessionId).catch(() => undefined),
+      this.recordedDomains.map((domain) =>
+        this.cdp
+          .send(
+            `${domain}.enable`,
+            domain === "Network" ? { maxPostDataSize: MAX_POST_DATA_BYTES } : {},
+            sessionId,
+          )
+          .catch(() => undefined),
       ),
     );
   }
 
-  async recordDevtools(): Promise<DevtoolsRecorder> {
-    this.recorder = new DevtoolsRecorder();
-    await Promise.all([...this.sessions].map((id) => this.toggleDevtools(id, "enable")));
-
-    return this.recorder;
+  async record(recorders: readonly Recorder[]) {
+    this.recorders = recorders;
+    this.lastRecorded = Date.now();
+    await Promise.all([...this.sessions].map((id) => this.enableRecording(id)));
   }
 
-  async stopDevtools() {
-    this.recorder = undefined;
-    await Promise.all([...this.sessions].map((id) => this.toggleDevtools(id, "disable")));
+  async waitUntilQuiet(quietMs = 500, capMs = 5_000) {
+    const deadline = Date.now() + capMs;
+
+    while (Date.now() < deadline && Date.now() - this.lastRecorded < quietMs) await sleep(100);
   }
+
+  async stopRecording() {
+    const domains = this.recordedDomains;
+    this.recorders = [];
+    await Promise.all(
+      [...this.sessions].flatMap((id) =>
+        domains.map((domain) => this.cdp.send(`${domain}.disable`, {}, id).catch(() => undefined)),
+      ),
+    );
+  }
+
+  readonly responseBody = (requestId: string, sessionId: string) =>
+    this.cdp.query("Network.getResponseBody", ResponseBody, { requestId }, sessionId);
 
   async close() {
     const child = this.child;
