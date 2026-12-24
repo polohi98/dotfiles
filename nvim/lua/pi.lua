@@ -204,7 +204,7 @@ end
 
 local function leave_visual()
     if not VISUAL_MODES[vim.fn.mode()] then return end
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<esc>', true, false, true), 'n', false)
+    vim.api.nvim_feedkeys(vim.keycode '<esc>', 'n', false)
 end
 
 function M.send_selection()

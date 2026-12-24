@@ -59,20 +59,20 @@ function M.input(opts, on_confirm)
 
     vim.api.nvim_create_autocmd({ 'BufLeave', 'WinLeave' }, {
         group = group,
-        buffer = buf,
+        buf = buf,
         callback = function() finish(nil) end,
     })
     vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
         group = group,
-        buffer = buf,
+        buf = buf,
         callback = function()
             if not vim.api.nvim_win_is_valid(win) then return end
             local height = math.max(1, math.min(vim.api.nvim_buf_line_count(buf), MAX_INPUT_HEIGHT))
-            if height ~= vim.api.nvim_win_get_height(win) then vim.api.nvim_win_set_height(win, height) end
+            if height ~= vim.api.nvim_win_get_height(win) then vim.api.nvim_win_resize(win, -1, height) end
         end,
     })
 
-    local function set(lhs, fn) vim.keymap.set({ 'i', 'n' }, lhs, fn, { buffer = buf, nowait = true }) end
+    local function set(lhs, fn) vim.keymap.set({ 'i', 'n' }, lhs, fn, { buf = buf, nowait = true }) end
     set('<CR>', function() finish(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')) end)
     set('<S-CR>', function() vim.api.nvim_put({ '', '' }, 'c', false, true) end)
     set('<Esc>', function() finish(nil) end)
@@ -83,7 +83,7 @@ function M.input(opts, on_confirm)
             local matches = vim.fn.getcompletion(vim.api.nvim_get_current_line(), opts.completion)
             local replace_whole_line = 1
             if #matches > 0 then vim.fn.complete(replace_whole_line, matches) end
-        end, { buffer = buf, nowait = true })
+        end, { buf = buf, nowait = true })
     end
 
     vim.cmd 'startinsert!'

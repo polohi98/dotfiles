@@ -190,11 +190,11 @@ function M.rename(file, line, symbol, new_name, deadline)
     local out_files = {}
     local total = 0
     for _, uri in ipairs(uris) do
-        local f = vim.uri_to_fname(uri)
+        local f = vim.uri.to_fname(uri)
         local n = edits_for_uri(edit, uri)
         total = total + n
         table.insert(out_files, { file = f, edits = n })
-        local nbuf = vim.uri_to_bufnr(uri)
+        local nbuf = vim.uri.to_buf(uri)
         if vim.api.nvim_buf_is_valid(nbuf) then
             pcall(function() require('autoformat').format(nbuf, math.max(0, ms_until(deadline))) end)
             vim.api.nvim_buf_call(nbuf, function() vim.cmd 'silent! write' end)

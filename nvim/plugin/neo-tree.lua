@@ -22,7 +22,7 @@ local function fit()
         visit(n)
     end
     max = math.min(max, cap)
-    if vim.api.nvim_win_get_width(state.winid) ~= max then vim.api.nvim_win_set_width(state.winid, max) end
+    if vim.api.nvim_win_get_width(state.winid) ~= max then vim.api.nvim_win_resize(state.winid, max, -1) end
 end
 
 local function yank_path(state)
@@ -79,7 +79,7 @@ local function load_neotree()
                 event = 'neo_tree_buffer_enter',
                 handler = function()
                     vim.schedule(fit)
-                    vim.api.nvim_create_autocmd('CursorMoved', { buffer = 0, callback = vim.schedule_wrap(fit) })
+                    vim.api.nvim_create_autocmd('CursorMoved', { buf = 0, callback = vim.schedule_wrap(fit) })
                 end,
             },
             {

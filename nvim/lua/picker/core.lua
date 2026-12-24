@@ -248,13 +248,13 @@ function Picker:open()
     if self.input_buf then
         vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
             group = group,
-            buffer = self.input_buf,
+            buf = self.input_buf,
             callback = function() self:on_query() end,
         })
     end
     vim.api.nvim_create_autocmd({ 'WinLeave', 'BufLeave' }, {
         group = group,
-        buffer = self.key_buf,
+        buf = self.key_buf,
         callback = function() self:close() end,
     })
 
@@ -265,7 +265,7 @@ end
 
 function Picker:map()
     local modes = self.input_buf and { 'i', 'n' } or { 'n' }
-    local function set(lhs, fn) vim.keymap.set(modes, lhs, fn, { buffer = self.key_buf, nowait = true }) end
+    local function set(lhs, fn) vim.keymap.set(modes, lhs, fn, { buf = self.key_buf, nowait = true }) end
     set('<Esc>', function() self:close() end)
     set('<C-c>', function() self:close() end)
     set('<CR>', function() self:choose 'edit' end)

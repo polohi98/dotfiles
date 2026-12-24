@@ -1,9 +1,11 @@
 [skin]
 name = "catppuccin-mocha"
 background = false
+cursor = "tint"
 
 [keys.table]
 sort_age = []
+rollout_history = "ctrl-u"
 
 [views."v1/pods"]
 replace = true

@@ -26,7 +26,7 @@ vim.o.splitright = true
 vim.o.splitbelow = true
 
 vim.o.list = true
-vim.opt.listchars = { trail = '·', nbsp = '␣', tab = '  ' }
+vim.o.listchars = { trail = '·', nbsp = '␣', tab = '  ' }
 
 vim.o.messagesopt = 'wait:4000,history:500'
 

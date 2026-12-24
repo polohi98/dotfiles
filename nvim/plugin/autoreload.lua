@@ -15,11 +15,3 @@ vim.api.nvim_create_autocmd('FileChangedShell', {
         end
     end,
 })
-
-vim.uv.new_timer():start(
-    1000,
-    1000,
-    vim.schedule_wrap(function()
-        if vim.api.nvim_get_mode().mode == 'n' and vim.fn.getcmdwintype() == '' then vim.cmd.checktime() end
-    end)
-)

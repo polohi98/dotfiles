@@ -36,7 +36,7 @@ vim.api.nvim_create_autocmd('LspDetach', {
     group = detach_group,
     callback = function(ev)
         vim.lsp.buf.clear_references()
-        vim.api.nvim_clear_autocmds { group = hl_group, buffer = ev.buf }
+        vim.api.nvim_clear_autocmds { group = hl_group, buf = ev.buf }
     end,
 })
 
@@ -47,12 +47,12 @@ vim.api.nvim_create_autocmd('LspAttach', {
 
         if client and client:supports_method('textDocument/documentHighlight', ev.buf) then
             vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
-                buffer = ev.buf,
+                buf = ev.buf,
                 group = hl_group,
                 callback = vim.lsp.buf.document_highlight,
             })
             vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
-                buffer = ev.buf,
+                buf = ev.buf,
                 group = hl_group,
                 callback = vim.lsp.buf.clear_references,
             })
@@ -63,7 +63,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
                 'n',
                 '<leader>th',
                 function() vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled { bufnr = ev.buf }) end,
-                { buffer = ev.buf, desc = 'LSP: [T]oggle Inlay [H]ints' }
+                { buf = ev.buf, desc = 'LSP: [T]oggle Inlay [H]ints' }
             )
         end
     end,
@@ -74,7 +74,9 @@ vim.diagnostic.config {
     float = { source = 'if_many' },
     underline = { severity = vim.diagnostic.severity.ERROR },
     virtual_text = true,
-    jump = { float = true },
+    jump = {
+        on_jump = function(_, bufnr) vim.diagnostic.open_float { bufnr = bufnr, scope = 'cursor', focus = false } end,
+    },
 }
 
 local function push_tag()
@@ -89,7 +91,7 @@ local function follow_file_link(text)
     if not url then return false end
     local path, lnum = url:match '^(.-)#L(%d+)$'
     push_tag()
-    vim.cmd.edit(vim.uri_decode(path or url))
+    vim.cmd.edit(vim.uri.decode(path or url))
     if lnum then pcall(vim.api.nvim_win_set_cursor, 0, { tonumber(lnum), 0 }) end
     return true
 end

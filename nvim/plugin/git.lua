@@ -1,13 +1,20 @@
 local GIT_TIMEOUT_MS = 2000
 local GH_TIMEOUT_MS = 8000
 
+---@param cmd string[]
+---@param opts vim.SystemOpts
+---@return vim.SystemCompleted
+local function system(cmd, opts)
+    return vim.async.await(function(done) return vim.system(cmd, opts, vim.schedule_wrap(done)) end)
+end
+
 ---@param args string[]
 ---@param cwd string
 ---@return string? stdout trimmed, nil when git exits non-zero
 local function git(args, cwd)
     local cmd = { 'git' }
     vim.list_extend(cmd, args)
-    local res = vim.system(cmd, { cwd = cwd, text = true, timeout = GIT_TIMEOUT_MS }):wait()
+    local res = system(cmd, { cwd = cwd, text = true, timeout = GIT_TIMEOUT_MS })
     if res.code ~= 0 then return nil end
     return vim.trim(res.stdout or '')
 end
@@ -70,6 +77,7 @@ local function browse()
     local file = vim.api.nvim_buf_get_name(0)
     local has_file = file ~= '' and vim.uv.fs_stat(file) ~= nil
     local dir = has_file and vim.fs.dirname(file) or (vim.uv.cwd() or vim.fn.getcwd())
+    local first, last = line_range()
 
     local root = git({ 'rev-parse', '--show-toplevel' }, dir)
     if not root then
@@ -105,7 +113,6 @@ local function browse()
     end
     rel = rel:gsub(' ', '%%20')
 
-    local first, last = line_range()
     vim.ui.open(forge_url { base = base, ref = ref, path = rel, first = first, last = last })
 end
 
@@ -145,7 +152,7 @@ local function open_float(lines, title)
     for _, key in ipairs { 'q', '<Esc>' } do
         vim.keymap.set('n', key, function()
             if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
-        end, { buffer = buf, nowait = true, desc = 'Close' })
+        end, { buf = buf, nowait = true, desc = 'Close' })
     end
 end
 
@@ -157,6 +164,7 @@ local function blame_line()
         vim.notify('Buffer is not a file on disk', vim.log.levels.WARN)
         return
     end
+    local lnum = vim.api.nvim_win_get_cursor(0)[1]
     local root = repo_root()
     if not root then
         vim.notify('Not inside a git repository', vim.log.levels.WARN)
@@ -168,8 +176,7 @@ local function blame_line()
         return
     end
 
-    local lnum = vim.api.nvim_win_get_cursor(0)[1]
-    local res = vim.system({
+    local res = system({
         'git',
         '-C',
         root,
@@ -179,7 +186,7 @@ local function blame_line()
         '-u',
         '-L',
         ('%d,+1:%s'):format(lnum, rel),
-    }, { text = true, timeout = GIT_TIMEOUT_MS }):wait()
+    }, { text = true, timeout = GIT_TIMEOUT_MS })
 
     if res.code ~= 0 then
         local err = vim.trim(res.stderr or '')
@@ -201,15 +208,13 @@ local function blame_line()
     open_float(vim.split(out, '\n'), (' Git Blame  %s:%d '):format(vim.fs.basename(rel), lnum))
 end
 
-vim.keymap.set({ 'n', 'x' }, '<leader>gB', browse, { desc = '[G]it [B]rowse' })
-vim.keymap.set('n', '<leader>gb', blame_line, { desc = '[G]it [B]lame Line' })
 local function pr_view()
     local root = repo_root()
     if not root then
         vim.notify('Not inside a git repository', vim.log.levels.WARN)
         return
     end
-    local res = vim.system({ 'gh', 'pr', 'view', '--json', 'url', '-q', '.url' }, { cwd = root, text = true, timeout = GH_TIMEOUT_MS }):wait()
+    local res = system({ 'gh', 'pr', 'view', '--json', 'url', '-q', '.url' }, { cwd = root, text = true, timeout = GH_TIMEOUT_MS })
     local url = vim.trim(res.stdout or '')
     if res.code ~= 0 or url == '' then
         local msg = vim.trim(res.stderr or '')
@@ -219,4 +224,12 @@ local function pr_view()
     vim.ui.open(url)
 end
 
-vim.keymap.set('n', '<leader>gP', pr_view, { desc = '[G]it [P]R view' })
+---@param fn async fun()
+---@return fun()
+local function task(fn)
+    return function() vim.async.run(fn):raise_on_error() end
+end
+
+vim.keymap.set({ 'n', 'x' }, '<leader>gB', task(browse), { desc = '[G]it [B]rowse' })
+vim.keymap.set('n', '<leader>gb', task(blame_line), { desc = '[G]it [B]lame Line' })
+vim.keymap.set('n', '<leader>gP', task(pr_view), { desc = '[G]it [P]R view' })

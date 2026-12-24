@@ -15,7 +15,7 @@ local FIXALL_KINDS = {
 local function is_kind(action, kind) return action.kind == kind or vim.startswith(action.kind or '', kind .. '.') end
 
 local function edit_is_single_file(workspace_edit, self_file)
-    local function same(uri) return uri ~= nil and vim.uri_to_fname(uri) == self_file end
+    local function same(uri) return uri ~= nil and vim.uri.to_fname(uri) == self_file end
     if workspace_edit.documentChanges then
         for _, change in ipairs(workspace_edit.documentChanges) do
             if not (change.textDocument and same(change.textDocument.uri)) then return false end

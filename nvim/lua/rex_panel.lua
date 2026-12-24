@@ -16,7 +16,7 @@ function M.restore(folder)
         callback = function()
             -- Neovim exits with 0 when the user quits, and with 1 when Rex closes the terminal.
             if vim.v.exiting == 0 then return vim.fs.rm(session, { force = true }) end
-            vim.fn.mkdir(dir, 'p')
+            vim.fs.mkdir(dir, { parents = true })
             vim.cmd.mksession { vim.fn.fnameescape(session), bang = true }
         end,
     })
