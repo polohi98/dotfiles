@@ -1,10 +1,4 @@
-import type {
-  ClassifierApi,
-  ClassifierBoolQuestion,
-  ClassifierModel,
-  JsonObject,
-  Usage,
-} from "@earendil-works/pi-ai";
+import type { ClassifierBoolQuestion, JsonObject, Usage } from "@earendil-works/pi-ai";
 import {
   formatSize,
   truncateHead,
@@ -443,15 +437,7 @@ async function judge(
     note: `${note}, so every unseen review, comment, and outdated thread was kept.`,
   });
 
-  let jev: ClassifierModel<ClassifierApi> | undefined;
-
-  try {
-    jev = (await ctx.modelRegistry.getAvailableOfType("classifier", "typesafe")).find(
-      (model) => model.id === "jev-latest",
-    );
-  } catch {
-    jev = undefined;
-  }
+  const jev = ctx.modelRegistry.findOfType("classifier", "typesafe", "jev-latest");
 
   if (!jev) return keepAll("No review classifier is available");
 
@@ -495,45 +481,40 @@ async function judge(
   });
 
   const timeout = AbortSignal.timeout(15_000);
-  let result: Awaited<ReturnType<typeof ctx.modelRegistry.classify>>;
 
-  try {
-    result = await ctx.modelRegistry.classify(
-      jev,
-      {
-        state: {
-          posts: posts.length
-            ? timeline.map((p) => {
-                const post: JsonObject = {
-                  kind: p.kind,
-                  author: p.author?.login ?? "?",
-                  at: p.at,
-                  body: cleanBody(p.body, 1536),
-                };
+  const result = await ctx.modelRegistry.classify(
+    jev,
+    {
+      state: {
+        posts: posts.length
+          ? timeline.map((p) => {
+              const post: JsonObject = {
+                kind: p.kind,
+                author: p.author?.login ?? "?",
+                at: p.at,
+                body: cleanBody(p.body, 1536),
+              };
 
-                if (p.state) post.state = p.state;
+              if (p.state) post.state = p.state;
 
-                return post;
-              })
-            : [],
-          threads: outdatedThreads.map((t) => ({
-            path: t.path,
-            comments: visibleComments(t).map((c) => ({
-              author: c.author?.login ?? "?",
-              body: cleanBody(c.body, 1536),
-            })),
+              return post;
+            })
+          : [],
+        threads: outdatedThreads.map((t) => ({
+          path: t.path,
+          comments: visibleComments(t).map((c) => ({
+            author: c.author?.login ?? "?",
+            body: cleanBody(c.body, 1536),
           })),
-        },
-        questions,
+        })),
       },
-      {
+      questions,
+    },
+    {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       sessionId: ctx.sessionManager.getSessionId(),
     },
-    );
-  } catch (err) {
-    return keepAll(`The review classifier failed (${String(err)})`);
-  }
+  );
 
   if (result.stopReason !== "stop") {
     return keepAll(
@@ -1033,7 +1014,10 @@ export default function (pi: ExtensionAPI) {
   const restoreHandles = (ctx: ExtensionContext) => {
     handlesByPr.clear();
 
-    for (const entry of customEntries<HandlesEntry>(ctx.sessionManager.getBranch(), HANDLES_ENTRY)) {
+    for (const entry of customEntries<HandlesEntry>(
+      ctx.sessionManager.getBranch(),
+      HANDLES_ENTRY,
+    )) {
       const { prKey, seen, next } = entry.data!;
       handlesByPr.set(prKey, {
         byHandle: new Map(seen),

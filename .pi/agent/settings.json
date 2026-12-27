@@ -15,7 +15,7 @@
   },
   "quietStartup": true,
   "collapseChangelog": true,
-  "lastChangelogVersion": "1.11.0",
+  "lastChangelogVersion": "1.12.0",
   "warnings": {
     "anthropicExtraUsage": false
   },

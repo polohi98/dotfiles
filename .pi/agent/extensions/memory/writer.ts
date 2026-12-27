@@ -141,15 +141,15 @@ async function ask(writer: Writer, systemPrompt: string, text: string): Promise<
     )
     .result();
 
-  if (response.stopReason === "aborted" || response.stopReason === "error")
-    throw new Error(`The memory writer failed: ${response.errorMessage ?? response.stopReason}`);
-
   writer.pi.appendUsage({
     kind: "memory",
     provider: model.provider,
     model: model.id,
     usage: response.usage,
   });
+
+  if (response.stopReason === "aborted" || response.stopReason === "error")
+    throw new Error(`The memory writer failed: ${response.errorMessage ?? response.stopReason}`);
 
   return contentText(response.content).trim();
 }

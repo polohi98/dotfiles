@@ -8,7 +8,7 @@
 
 ## Deviations from upstream
 
-- `oxlint` and `@oxlint/plugins` are pinned at `1.96.0` in `.pi/agent/npm/package.json`; upstream tests against `1.78.0`.
+- `oxlint` and `@oxlint/plugins` are pinned at `1.99.0` in `.pi/agent/npm/package.json`; upstream tests against `1.78.0`.
 - The `effect/` plugin is removed, because the extensions do not depend on Effect.
 - `no-runtime-typeof`, `no-known-value-widening`, and `no-unsafe-dictionary-type` are not registered, because they force schema wrappers around plain TypeScript narrowing.
 - `ignorePatterns` lists `node_modules/**`, which oxlint reaches through the symlink, and this folder, whose upstream code fails its own rules. The agent-directory ignores from the upstream instructions target a project root and match nothing in the extensions folder.
