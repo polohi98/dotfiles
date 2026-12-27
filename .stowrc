@@ -9,6 +9,7 @@
 --ignore=^\.mise\.toml
 --ignore=^Brewfile
 --ignore=^justfile
+--ignore=^mxd
 --ignore=^zprompt
 --ignore=^atuin
 --ignore=^dot_zshenv

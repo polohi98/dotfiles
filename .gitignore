@@ -20,10 +20,7 @@ pgcli/log
 rex/ssh_config
 rex/terminfo-hosts
 
+mxd/target/
 zprompt/target/
-
-# OpenLogi keeps sockets, locks, and backups next to its config when stow links the whole directory
-openlogi/*
-!openlogi/config.toml
 
 mise/config.local.toml

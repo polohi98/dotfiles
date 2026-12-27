@@ -31,3 +31,6 @@ gui:
       - "#fb4934"
     defaultFgColor:
       - "#ebdbb2"
+git:
+  diffRenderers:
+    - type: rawGit

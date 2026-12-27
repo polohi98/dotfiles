@@ -13,6 +13,7 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
 - History: [Atuin](https://docs.atuin.sh/cli/)
 - Browser: [Zen](https://zen-browser.app/)
 - Browser for pi: Helium. Open it with `Helium Pi`, so that pi connects in the background without a prompt. While it is open, any program on this Mac can control it.
+- Mouse: [mxd](mxd/), a small daemon for the MX Master 3S. Its buttons and speed are in [mxd/config.yaml](mxd/config.yaml). After an edit, run `just mxd`.
 - Launcher, clipboard history, and window management: [Nanocast](https://github.com/polo871209/nanocast)
 
 ## Set up a new Mac
@@ -59,6 +60,14 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
    ```bash
    security add-generic-password -a "$USER" -s typesafe-api-key -U -w
    ```
+
+7. Set up the MX Master 3S. `just setup` already installed `mxd`, which starts at every login.
+
+   1. Pair the mouse over Bluetooth. `mxd` does not support the USB receiver.
+   2. Turn on `mxd` in **System Settings > Privacy & Security > Device Control and Data Access**. If it is not in the list, click **+** and add `~/.local/bin/mxd`. It starts within 10 seconds.
+   3. Click the thumb button. App Exposé opens. If it does not, read the reason in `~/Library/Logs/mxd.log`.
+
+   macOS keeps this permission after a rebuild only if the Mac has a code signing certificate. Without one, remove `mxd` from the list and add it again after each `just mxd`.
 
 ## Secrets stay in the keychain
 

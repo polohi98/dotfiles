@@ -1,0 +1,12 @@
+dpi: 2500
+scroll_resolution: low
+wheel_mode: free
+auto_disengage: 10
+
+mode_shift: cmd+ctrl+alt+shift+x
+
+gesture_click: app_expose
+gesture_up: mission_control
+gesture_down: show_desktop
+gesture_left: ctrl+shift+tab
+gesture_right: ctrl+tab

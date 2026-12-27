@@ -13,6 +13,7 @@ setup:
     {{ just_executable() }} helium-launcher
     mise install
     mise x -- {{ just_executable() }} zprompt
+    mise x -- {{ just_executable() }} mxd
     mise x -- npm ci --prefix .pi/agent/npm
     mise x -- uv tool install git+https://github.com/browser-use/jev-ultrafast.git
     touch ~/.hushlogin
@@ -127,9 +128,42 @@ mod rex "rex/extensions"
 [working-directory: "zprompt"]
 zprompt:
     cargo build --release --locked
+    mkdir -p ~/.local/bin
     install -m 755 target/release/zprompt ~/.local/bin/zprompt
 
 [working-directory: "zprompt"]
 zprompt-test:
     cargo clippy --all-targets -- -D warnings
     cargo test
+
+# Build and restart mxd, which controls the MX Master 3S as mxd/config.yaml says
+[working-directory: "mxd"]
+mxd:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --release --locked
+    # macOS keeps the permissions of a new build only when a certificate signs it.
+    identity="$(security find-identity -v -p codesigning | awk '$1 == "1)" { print $2 }')"
+    [[ -n "$identity" ]] || echo "No signing certificate. After each build, remove mxd from Privacy & Security > Device Control and Data Access, then add ~/.local/bin/mxd again."
+    codesign --force --identifier mxd --signature-size 6144 --sign "${identity:--}" target/release/mxd
+    mkdir -p ~/.local/bin ~/Library/LaunchAgents
+    install -m 755 target/release/mxd ~/.local/bin/mxd
+    agent=~/Library/LaunchAgents/mxd.plist
+    plutil -convert xml1 -o "$agent" - <<JSON
+    {
+      "Label": "mxd",
+      "ProgramArguments": ["$HOME/.local/bin/mxd"],
+      "EnvironmentVariables": { "MallocSpaceEfficient": "1" },
+      "KeepAlive": true,
+      "ProcessType": "Interactive",
+      "StandardErrorPath": "$HOME/Library/Logs/mxd.log"
+    }
+    JSON
+    launchctl bootout "gui/$UID/mxd" 2>/dev/null || true
+    # launchd can still be removing the old agent, and refuses the new one until then.
+    for _ in {1..25}; do
+        launchctl bootstrap "gui/$UID" "$agent" 2>/dev/null && break
+        sleep 0.2
+    done
+    sleep 1
+    pgrep -qx mxd || tail -n 1 ~/Library/Logs/mxd.log
