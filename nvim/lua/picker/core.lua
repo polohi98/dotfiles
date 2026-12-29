@@ -82,7 +82,7 @@ end
 ---@field input_win integer?
 ---@field preview_win integer?
 ---@field list_h integer
----@field preview_ft string?
+---@field preview_path string?
 local Picker = {}
 Picker.__index = Picker
 
@@ -577,40 +577,45 @@ function Picker:render()
     self:render_preview()
 end
 
+---@param lines string[]
+---@param ft string?
+function Picker:set_preview(lines, ft)
+    vim.treesitter.stop(self.preview_buf)
+    set_lines(self.preview_buf, lines)
+    if not ft or not pcall(vim.treesitter.start, self.preview_buf, ft) then vim.bo[self.preview_buf].syntax = ft or '' end
+end
+
 function Picker:render_preview()
     local item = self.matched[self.sel]
     if not self.preview_win or not vim.api.nvim_win_is_valid(self.preview_win) then return end
     if not item then
-        set_lines(self.preview_buf, {})
+        self.preview_path = nil
+        self:set_preview {}
         return
     end
 
-    ---@type string[]?, string?, integer?
-    local lines, ft, lnum
     if item.file then
         local path = vim.fs.normalize(vim.fs.joinpath(self.cwd, item.file))
         if vim.fn.filereadable(path) == 0 then path = item.file end
-        local ok, read = pcall(vim.fn.readfile, path, '', PREVIEW_MAX_LINES)
-        if not ok then
-            set_lines(self.preview_buf, { '' })
-            return
+        if path ~= self.preview_path then
+            local ok, lines = pcall(vim.fn.readfile, path, '', PREVIEW_MAX_LINES)
+            if not ok then
+                self.preview_path = nil
+                self:set_preview {}
+                return
+            end
+            self.preview_path = path
+            self:set_preview(lines, vim.filetype.match { filename = path, contents = lines })
         end
-        lines, lnum = read, item.lnum
-        ft = vim.filetype.match { filename = path, contents = read }
     else
-        lines = { item.text }
+        self.preview_path = nil
+        self:set_preview { item.text }
     end
 
-    set_lines(self.preview_buf, lines)
     vim.api.nvim_buf_clear_namespace(self.preview_buf, ns, 0, -1)
 
-    if ft and ft ~= self.preview_ft then
-        self.preview_ft = ft
-        pcall(vim.treesitter.stop, self.preview_buf)
-        if not pcall(vim.treesitter.start, self.preview_buf, ft) then vim.bo[self.preview_buf].syntax = ft end
-    end
-
-    if lnum and lnum >= 1 and lnum <= #lines then
+    local lnum = item.file and item.lnum
+    if lnum and lnum >= 1 and lnum <= vim.api.nvim_buf_line_count(self.preview_buf) then
         vim.api.nvim_buf_set_extmark(self.preview_buf, ns, lnum - 1, 0, {
             hl_group = 'PickerPreviewLine',
             hl_eol = true,

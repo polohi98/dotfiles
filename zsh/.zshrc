@@ -260,7 +260,7 @@ if [[ -z $ATUIN_SESSION || $ATUIN_SHLVL != $SHLVL ]]; then
     export ATUIN_SHLVL=$SHLVL
   }
 fi
-_eval_cache --config ~/.atuin/config.toml atuin init zsh
+_eval_cache --config $XDG_CONFIG_HOME/atuin/config.toml atuin init zsh
 _eval_cache zprompt init zsh
 unfunction _eval_cache
 

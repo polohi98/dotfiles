@@ -13,6 +13,7 @@ python = ["latest", "3.14"]
 ruff = "latest"
 rust = { version = "latest", components = ["rust-analyzer", "rust-src"] }
 tree-sitter = "latest"
+ty = "latest"
 uv = "latest"
 zig = "latest"
 
@@ -62,7 +63,6 @@ wrangler = "latest"
 "npm:bash-language-server" = "latest"
 "npm:vscode-langservers-extracted" = "latest"
 "npm:yaml-language-server" = "latest"
-"pipx:pyrefly" = "latest"
 
 "aqua:bazelbuild/buildtools/buildifier" = "latest"
 "aqua:bufbuild/buf" = "latest"

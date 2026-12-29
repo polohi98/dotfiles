@@ -5,11 +5,11 @@ rex_settings := dotfiles / "rex/settings.json"
 default:
     @just --list
 
-# Install and link everything that needs no input. Safe to run again.
+# Install and link everything that needs no sign-in. Safe to run again.
 setup:
     cp dot_zshenv ~/.zshenv
     brew bundle install
-    {{ just_executable() }} link
+    stow .
     {{ just_executable() }} helium-launcher
     mise install
     mise x -- {{ just_executable() }} zprompt
@@ -21,12 +21,16 @@ setup:
     sudo visudo -cf "$TMPDIR/pi-caffeinate"
     sudo install -m 440 -o root -g wheel "$TMPDIR/pi-caffeinate" /etc/sudoers.d/pi-caffeinate
 
-# Stow, and link the Atuin config
-link:
-    stow .
-    # atuin reads ~/.atuin/config.toml first, and writes its example config there whenever no config exists.
-    mkdir -p ~/.atuin
-    ln -sfn {{dotfiles}}/atuin/config.toml ~/.atuin/config.toml
+# Sign in, and apply the Zen and Rex settings. Run it in a Rex terminal after `just setup`. Safe to run again.
+login:
+    gh auth status >/dev/null 2>&1 || gh auth login --git-protocol ssh
+    git remote set-url origin git@github.com:polohi98/dotfiles.git
+    {{ just_executable() }} restore-skill
+    security find-generic-password -s typesafe-api-key >/dev/null 2>&1 || security add-generic-password -a "$USER" -s typesafe-api-key -w
+    atuin setup
+    ./zen-browser/install.sh
+    rex terminfo setup
+    {{ just_executable() }} rex-settings-load
 
 # Build ~/Applications/Helium Pi.app, which opens Helium so that pi connects without a prompt
 helium-launcher:

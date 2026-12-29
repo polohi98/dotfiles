@@ -11,7 +11,6 @@
 --ignore=^justfile
 --ignore=^mxd
 --ignore=^zprompt
---ignore=^atuin
 --ignore=^dot_zshenv
 --ignore=^prek\.toml
 --ignore=^skills-lock\.json

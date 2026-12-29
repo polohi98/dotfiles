@@ -44,8 +44,7 @@ def jev_tools(key: str, model: Model, on_step: Callable[[str], None]) -> Tools:
             raise ValueError(f"The goal has no value for {context['field']['label']}.")
         return text, {"model": model.model_name, "latency_ms": 0}
 
-    jev_agent.Browser = CurrentTab
-    jev_agent.field_text = field_text
+    vars(jev_agent).update(Browser=CurrentTab, field_text=field_text)
     tools = Tools()
 
     @tools.action(
@@ -63,8 +62,8 @@ def jev_tools(key: str, model: Model, on_step: Callable[[str], None]) -> Tools:
             reason = ""
             try:
                 while agent.state["status"] not in {"done", "blocked"}:
-                    await asyncio.to_thread(agent.command, "tick")
-                    for action in agent.state["history"][len(steps) :]:
+                    snapshot = await asyncio.to_thread(agent.command, "tick")
+                    for action in snapshot["history"][len(steps) :]:
                         steps.append(f"{action['operation']} {action['action']}")
                         on_step(f"jev: {steps[-1]}")
             except (ValueError, RuntimeError, OSError) as error:
