@@ -10,7 +10,7 @@
 --ignore=^Brewfile
 --ignore=^justfile
 --ignore=^mxd
---ignore=^zprompt
+--ignore=^zkit
 --ignore=^dot_zshenv
 --ignore=^prek\.toml
 --ignore=^skills-lock\.json

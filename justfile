@@ -12,7 +12,7 @@ setup:
     stow .
     {{ just_executable() }} helium-launcher
     mise install
-    mise x -- {{ just_executable() }} zprompt
+    mise x -- {{ just_executable() }} zkit
     mise x -- {{ just_executable() }} mxd
     mise x -- npm ci --prefix .pi/agent/npm
     mise x -- uv tool install git+https://github.com/browser-use/jev-ultrafast.git
@@ -124,15 +124,15 @@ rex-settings-load:
 # Rex app extensions, such as the ⇧⌘S pending PRs card: `just rex` patches Rex, `just rex unpatch`
 mod rex "rex/extensions"
 
-# Build the zsh prompt and install it to ~/.local/bin, where zsh finds it
-[working-directory: "zprompt"]
-zprompt:
+# Build zkit, the zsh prompt and `ls`, and install it to ~/.local/bin, where zsh finds it
+[working-directory: "zkit"]
+zkit:
     cargo build --release --locked
     mkdir -p ~/.local/bin
-    install -m 755 target/release/zprompt ~/.local/bin/zprompt
+    install -m 755 target/release/zkit ~/.local/bin/zkit
 
-[working-directory: "zprompt"]
-zprompt-test:
+[working-directory: "zkit"]
+zkit-test:
     cargo clippy --all-targets -- -D warnings
     cargo test
 

@@ -4,6 +4,7 @@ gui:
   sidePanelWidth: 0.35
   expandFocusedSidePanel: true
   commitHashLength: 0
+  separateStagedAndUnstagedFiles: false
   theme:
     activeBorderColor:
       - "#d79921"

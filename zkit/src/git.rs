@@ -1,8 +1,6 @@
 use crate::{cache_file, cache_read, cache_write};
-use gix::bstr::ByteSlice;
-use gix::remote::Direction;
-use gix::status::Submodule;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 #[derive(Debug, PartialEq)]
 pub enum Head {
@@ -24,42 +22,120 @@ pub struct Status {
 }
 
 pub fn status(cwd: &Path, fresh: bool) -> Option<Status> {
-    let repo = gix::discover_with_environment_overrides(cwd).ok()?;
-    let head = repo.head().ok()?;
-    let local = head.id().map(|id| id.detach());
-    let branch = head.referent_name().map(|name| name.to_owned());
-    let head = match (&branch, local) {
-        (Some(name), _) => Head::Branch(name.shorten().to_str_lossy().into_owned()),
-        (None, Some(id)) => Head::Detached(id.to_hex_with_len(7).to_string()),
-        (None, None) => return None,
-    };
-    let head_key = match &head {
-        Head::Branch(name) => format!("branch {name}"),
-        Head::Detached(commit) => format!("detached {commit}"),
-    };
-    let file = cache_file("git", repo.workdir().unwrap_or(repo.git_dir()));
+    let (root, git_dir) = discover(cwd)?;
+    let file = cache_file("git", &root);
     if !fresh {
-        let changes = cached_changes(&cache_read(&file), &head_key).unwrap_or_default();
+        let head = read_head(&git_dir)?;
+        let changes = cached_changes(&cache_read(&file), &head_key(&head)).unwrap_or_default();
         return Some(Status { head, changes });
     }
-    let (ahead, behind) = branch
-        .zip(local)
-        .and_then(|(name, local)| upstream_counts(&repo, &name, local))
-        .unwrap_or_default();
-    let changes = Changes {
-        dirty: has_changes(&repo),
-        ahead,
-        behind,
-    };
+    let status = work_tree_status(cwd).or_else(|| {
+        Some(Status {
+            head: read_head(&git_dir)?,
+            changes: Changes::default(),
+        })
+    })?;
     cache_write(
         &file,
         &format!(
-            "{head_key}\n{} {} {}",
-            u8::from(changes.dirty),
-            changes.ahead,
-            changes.behind
+            "{}\n{} {} {}",
+            head_key(&status.head),
+            u8::from(status.changes.dirty),
+            status.changes.ahead,
+            status.changes.behind
         ),
     );
+    Some(status)
+}
+
+fn head_key(head: &Head) -> String {
+    match head {
+        Head::Branch(name) => format!("branch {name}"),
+        Head::Detached(commit) => format!("detached {commit}"),
+    }
+}
+
+fn discover(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
+    if let Some(git_dir) = std::env::var_os("GIT_DIR") {
+        let git_dir = cwd.join(git_dir);
+        return Some((git_dir.clone(), git_dir));
+    }
+    cwd.ancestors().find_map(|dir| {
+        let dot_git = dir.join(".git");
+        let linked = std::fs::read_to_string(&dot_git)
+            .ok()
+            .and_then(|link| Some(dir.join(link.strip_prefix("gitdir:")?.trim())));
+        [linked, Some(dot_git), Some(dir.to_path_buf())]
+            .into_iter()
+            .flatten()
+            .find(|git_dir| is_git_dir(git_dir))
+            .map(|git_dir| (dir.to_path_buf(), git_dir))
+    })
+}
+
+fn is_git_dir(dir: &Path) -> bool {
+    dir.join("HEAD").is_file()
+        && (dir.join("commondir").is_file()
+            || dir.join("objects").is_dir() && dir.join("refs").exists())
+}
+
+fn read_head(git_dir: &Path) -> Option<Head> {
+    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    let head = head.trim();
+    if head.contains(char::is_control) {
+        return None;
+    }
+    match head.strip_prefix("ref:").map(str::trim) {
+        // A reftable repository keeps its real HEAD elsewhere: https://git-scm.com/docs/reftable
+        Some("refs/heads/.invalid") => None,
+        Some(name) => Some(Head::Branch(
+            name.strip_prefix("refs/heads/").unwrap_or(name).to_owned(),
+        )),
+        None => Some(Head::Detached(head.get(..7)?.to_owned())),
+    }
+}
+
+fn work_tree_status(cwd: &Path) -> Option<Status> {
+    let output = Command::new("git")
+        .args([
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v2",
+            "--branch",
+        ])
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    parse_status(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn parse_status(output: &str) -> Option<Status> {
+    let mut commit = "";
+    let mut branch = None;
+    let mut changes = Changes::default();
+    for line in output.lines() {
+        let Some(header) = line.strip_prefix("# ") else {
+            changes.dirty = true;
+            break;
+        };
+        match header.split_once(' ') {
+            Some(("branch.oid", oid)) => commit = oid,
+            Some(("branch.head", name)) => branch = Some(name),
+            Some(("branch.ab", counts)) => {
+                let (ahead, behind) = counts.split_once(' ')?;
+                changes.ahead = ahead.strip_prefix('+')?.parse().ok()?;
+                changes.behind = behind.strip_prefix('-')?.parse().ok()?;
+            }
+            _ => {}
+        }
+    }
+    let head = match branch? {
+        "(detached)" => Head::Detached(commit.get(..7)?.to_owned()),
+        name => Head::Branch(name.to_owned()),
+    };
     Some(Status { head, changes })
 }
 
@@ -76,61 +152,15 @@ fn cached_changes(text: &str, head_key: &str) -> Option<Changes> {
     })
 }
 
-fn upstream_counts(
-    repo: &gix::Repository,
-    branch: &gix::refs::FullName,
-    local: gix::ObjectId,
-) -> Option<(usize, usize)> {
-    let upstream = repo
-        .branch_remote_tracking_ref_name(branch.as_ref(), Direction::Fetch)?
-        .ok()?;
-    let upstream = repo
-        .find_reference(upstream.as_ref())
-        .ok()?
-        .into_fully_peeled_id()
-        .ok()?
-        .detach();
-    Some((
-        only_in(repo, local, upstream),
-        only_in(repo, upstream, local),
-    ))
-}
-
-fn only_in(repo: &gix::Repository, tip: gix::ObjectId, other: gix::ObjectId) -> usize {
-    if tip == other {
-        return 0;
-    }
-    repo.rev_walk([tip])
-        .with_hidden([other])
-        .all()
-        .map_or(0, |walk| walk.filter_map(Result::ok).count())
-}
-
-fn has_changes(repo: &gix::Repository) -> bool {
-    let Ok(status) = repo.status(gix::progress::Discard) else {
-        return false;
-    };
-    status
-        .index_worktree_rewrites(None)
-        .index_worktree_submodules(Submodule::AsConfigured { check_dirty: true })
-        .into_iter(None)
-        .ok()
-        .and_then(|mut changes| changes.next())
-        .is_some_and(|change| change.is_ok())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-    use std::process::Command;
 
     struct Repo(PathBuf, std::cell::Cell<u32>);
 
     impl Repo {
         fn new(name: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("zprompt-git-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("zkit-git-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let repo = Self(dir, std::cell::Cell::new(0));
@@ -270,7 +300,7 @@ mod tests {
 
     #[test]
     fn returns_nothing_outside_a_repository() {
-        let dir = std::env::temp_dir().join(format!("zprompt-git-none-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zkit-git-none-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(status(&dir, true), None);
         let _ = std::fs::remove_dir_all(&dir);

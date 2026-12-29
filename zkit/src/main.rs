@@ -1,15 +1,20 @@
+mod contents;
 mod context;
 mod git;
+mod ls;
+mod system;
+mod width;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use unicode_width::UnicodeWidthStr;
+use width::width;
 
-const USAGE: &str = "usage: zprompt init <zsh|bash>
-       zprompt prompt <zsh|bash> <cached|fresh> <last status> <1 if a command ran, else 0> <duration ms, -1 if none> <columns>
-       zprompt tooltip";
+const USAGE: &str = "usage: zkit init <zsh|bash>
+       zkit prompt <zsh|bash> <cached|fresh> <last status> <1 if a command ran, else 0> <duration ms, -1 if none> <columns>
+       zkit tooltip
+       zkit ls [-la] [path...]";
 
 const WHITE: &str = "37";
 const BLUE: &str = "34";
@@ -28,6 +33,12 @@ const GRUVBOX_RED: &str = "38;2;251;73;52";
 const PROMPT_CHAR: &str = "\u{f02a0}";
 
 fn main() -> ExitCode {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|command| command == "ls")
+    {
+        return ls::run(&std::env::args_os().skip(2).collect::<Vec<_>>());
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match args[..] {
@@ -73,7 +84,7 @@ fn init(script: &str) -> Option<String> {
         .ok()?
         .to_str()?
         .replace('\'', r"'\''");
-    Some(format!("_zp_bin='{bin}'\n{script}"))
+    Some(format!("_zkit_bin='{bin}'\n{script}"))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -303,13 +314,13 @@ impl Line {
         self.invisible("\x1b[0m");
     }
 
-    // bash reads PS1 as '${_zp_ps1}' and does not expand the value again, so its text needs no escaping.
+    // bash reads PS1 as '${_zkit_ps1}' and does not expand the value again, so its text needs no escaping.
     fn visible(&mut self, text: &str) {
         match self.shell {
             Shell::Zsh => self.text.push_str(&text.replace('%', "%%")),
             Shell::Bash => self.text.push_str(text),
         }
-        self.width += text.width();
+        self.width += width(text);
     }
 
     // Semantic prompt mark: https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md
@@ -343,7 +354,7 @@ fn hash(key: impl Hash) -> u64 {
 fn cache_file(kind: &str, key: impl Hash) -> PathBuf {
     let dir =
         std::env::var_os("XDG_CACHE_HOME").map_or_else(|| home().join(".cache"), PathBuf::from);
-    dir.join("zprompt")
+    dir.join("zkit")
         .join(kind)
         .join(format!("{:016x}", hash(key)))
 }

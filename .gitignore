@@ -22,6 +22,6 @@ rex/ssh_config
 rex/terminfo-hosts
 
 mxd/target/
-zprompt/target/
+zkit/target/
 
 mise/config.local.toml

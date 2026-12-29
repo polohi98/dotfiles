@@ -98,7 +98,6 @@ alias kctx="kubectx"
 alias kns="kubens"
 alias sk="sofka"
 alias prune="docker system prune --all -f && docker volume prune --all -f"
-alias ls="eza --group-directories-first -a --icons=auto"
 alias n="nvim"
 alias o="open ."
 pi() {
@@ -219,7 +218,7 @@ ff() {
     local pick
     pick=$(: | fzf --disabled --no-select-1 --prompt "${1:+${1:A} }> " \
         --bind "change:reload:[[ -n {q} ]] && fsearch {q} '!node_modules/ !.git/ !.venv/ !__pycache__/' ${(q)scope} limit:200 2>/dev/null || true" \
-        --preview '[[ -d {} ]] && eza -a --icons --color=always {} || bat --color=always --style=numbers --line-range=:500 {}')
+        --preview '[[ -d {} ]] && zkit ls {} || bat --color=always --style=numbers --line-range=:500 {}')
     [[ -z "$pick" ]] && return
     if [[ -d "$pick" ]]; then cd "$pick"; else nvim "$pick"; fi
 }
@@ -261,7 +260,7 @@ if [[ -z $ATUIN_SESSION || $ATUIN_SHLVL != $SHLVL ]]; then
   }
 fi
 _eval_cache --config $XDG_CONFIG_HOME/atuin/config.toml atuin init zsh
-_eval_cache zprompt init zsh
+_eval_cache zkit init zsh
 unfunction _eval_cache
 
 # Rex lists zoxide folders in its palette only when it loads its config, so reload it when zoxide learns a folder.

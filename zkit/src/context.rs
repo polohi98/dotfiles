@@ -1,5 +1,4 @@
 use crate::{cache_file, cache_read, cache_write, hash};
-use saphyr::{LoadableYamlNode, Yaml};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -229,36 +228,14 @@ pub fn kube(home: &Path) -> Option<KubeContext> {
         let Ok(content) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let Some(config) = Yaml::load_from_str(&content)
-            .ok()
-            .and_then(|docs| docs.into_iter().next())
-        else {
-            continue;
-        };
-        for entry in config
-            .as_mapping_get("contexts")
-            .and_then(Yaml::as_sequence)
-            .into_iter()
-            .flatten()
-        {
-            let Some(name) = entry.as_mapping_get("name").and_then(Yaml::as_str) else {
-                continue;
-            };
-            if namespaces.iter().all(|(known, _)| known != name) {
-                let namespace = entry
-                    .as_mapping_get("context")
-                    .and_then(|context| context.as_mapping_get("namespace"));
-                namespaces.push((
-                    name.to_owned(),
-                    namespace.and_then(Yaml::as_str).map(str::to_owned),
-                ));
+        let config = kube_config(&content);
+        for context in config.contexts {
+            if namespaces.iter().all(|(known, _)| *known != context.name) {
+                namespaces.push((context.name, context.namespace));
             }
         }
         if current.as_deref().is_none_or(str::is_empty) {
-            current = config
-                .as_mapping_get("current-context")
-                .and_then(Yaml::as_str)
-                .map(str::to_owned);
+            current = config.current;
         }
         let name = current.as_deref().unwrap_or_default();
         if let Some((_, namespace)) = namespaces.iter().find(|(known, _)| known == name) {
@@ -269,6 +246,85 @@ pub fn kube(home: &Path) -> Option<KubeContext> {
         }
     }
     None
+}
+
+#[derive(Default)]
+struct KubeConfig {
+    current: Option<String>,
+    contexts: Vec<KubeContext>,
+}
+
+/// Reads the block-style YAML that kubectl and the cloud CLIs write.
+fn kube_config(content: &str) -> KubeConfig {
+    let mut config = KubeConfig::default();
+    let mut section = "";
+    let mut list_indent = None;
+    let mut entry_indent = 0;
+    let mut in_context = false;
+    let mut context_indent = None;
+    for line in content.lines() {
+        let mut text = line.trim_start();
+        let mut indent = line.len() - text.len();
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        if indent == 0 && !text.starts_with('-') {
+            let (key, value) = text.split_once(':').unwrap_or((text, ""));
+            section = key;
+            if key == "current-context" {
+                config.current = Some(yaml_scalar(value));
+            }
+            continue;
+        }
+        if section != "contexts" {
+            continue;
+        }
+        if let Some(item) = text.strip_prefix("- ")
+            && *list_indent.get_or_insert(indent) == indent
+        {
+            text = item.trim_start();
+            indent = line.len() - text.len();
+            entry_indent = indent;
+            config.contexts.push(KubeContext {
+                name: String::new(),
+                namespace: None,
+            });
+        }
+        let (Some(context), Some((key, value))) =
+            (config.contexts.last_mut(), text.split_once(':'))
+        else {
+            continue;
+        };
+        if indent == entry_indent {
+            in_context = key == "context";
+            context_indent = None;
+            if key == "name" {
+                context.name = yaml_scalar(value);
+            }
+        } else if in_context
+            && *context_indent.get_or_insert(indent) == indent
+            && key == "namespace"
+        {
+            context.namespace = Some(yaml_scalar(value));
+        }
+    }
+    config
+}
+
+fn yaml_scalar(value: &str) -> String {
+    let value = value.trim();
+    for quote in ['"', '\''] {
+        if let Some((quoted, _)) = value
+            .strip_prefix(quote)
+            .and_then(|rest| rest.split_once(quote))
+        {
+            return quoted.to_owned();
+        }
+    }
+    value
+        .split_once(" #")
+        .map_or(value, |(value, _)| value.trim_end())
+        .to_owned()
 }
 
 pub struct GcpConfig {
@@ -348,14 +404,14 @@ mod tests {
 
     #[test]
     fn merges_kubeconfig_files_in_order() {
-        let dir = std::env::temp_dir().join(format!("zprompt-kube-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zkit-kube-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let first = dir.join("first");
         let second = dir.join("second");
         std::fs::write(&first, "current-context: prod\ncontexts: []\n").unwrap();
         std::fs::write(
             &second,
-            "current-context: dev\ncontexts:\n- name: dev\n  context: {cluster: c}\n- name: prod\n  context:\n    cluster: c\n    namespace: shop\n",
+            "current-context: dev\ncontexts:\n- name: dev\n  context: {cluster: c}\n- context:\n    cluster: c\n    extensions:\n    - extension:\n        namespace: wrong\n      name: info\n    namespace: shop\n  name: prod\n",
         )
         .unwrap();
         unsafe {
