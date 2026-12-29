@@ -1,6 +1,6 @@
 # Dotfiles
 
-Make changes only through paths inside this checkout. `~/.config`, `~/.pi`, and `~/.agents` can resolve here. Use repository paths so scope is explicit.
+Make changes only through paths inside this checkout. `~/.config` and `~/.agents` can resolve here. Use repository paths so scope is explicit.
 
 Never write a configuration value that equals the tool's default. If an existing value equals the default, delete it.
 

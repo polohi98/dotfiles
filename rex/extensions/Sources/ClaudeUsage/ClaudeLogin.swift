@@ -13,10 +13,10 @@ struct OAuthCredential: Equatable {
     func expiresSoon(now: Date) -> Bool { expires.timeIntervalSince(now) < 300 }
 }
 
-/// The Claude login that pi stores in `~/.pi/agent/auth.json`. A refresh rotates the refresh token,
+/// The Claude login that pi stores. A refresh rotates the refresh token,
 /// so it runs under pi's lock and writes the new token back, or pi's next refresh fails.
 enum ClaudeLogin {
-    static let authPath = NSHomeDirectory() + "/.pi/agent/auth.json"
+    static let authPath = NSHomeDirectory() + "/dotfiles/.pi/agent/auth.json"
 
     static func accessToken() async throws -> String {
         let credential = try anthropic(in: readAuth())

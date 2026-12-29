@@ -154,7 +154,7 @@ inherit_mise_trust() {
 sessions_of() {
   local name=${1#/}
   name=${name//\//-}
-  printf '%s/.pi/agent/sessions/--%s--' "$HOME" "${name//:/-}"
+  printf '%s/sessions/--%s--' "$PI_CODING_AGENT_DIR" "${name//:/-}"
 }
 
 copy_session() {

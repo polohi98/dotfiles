@@ -21,13 +21,9 @@ setup:
     sudo visudo -cf "$TMPDIR/pi-caffeinate"
     sudo install -m 440 -o root -g wheel "$TMPDIR/pi-caffeinate" /etc/sudoers.d/pi-caffeinate
 
-# Stow, and link the pi and Atuin configs
+# Stow, and link the Atuin config
 link:
-    #!/usr/bin/env bash
-    set -euo pipefail
     stow .
-    rm -rf ~/.pi
-    ln -sfn {{dotfiles}}/.pi ~/.pi
     # atuin reads ~/.atuin/config.toml first, and writes its example config there whenever no config exists.
     mkdir -p ~/.atuin
     ln -sfn {{dotfiles}}/atuin/config.toml ~/.atuin/config.toml

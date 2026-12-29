@@ -14,6 +14,7 @@ export GOOGLE_APPLICATION_CREDENTIALS="$CLOUDSDK_CONFIG/application_default_cred
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
 
 export OBSIDIAN_VAULT="$HOME/vault/obsidian"
+export PI_CODING_AGENT_DIR="$HOME/dotfiles/.pi/agent"
 export HOMEBREW_NO_ENV_HINTS=1
 
 typeset -U path

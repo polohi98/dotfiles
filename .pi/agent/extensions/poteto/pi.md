@@ -17,5 +17,5 @@ pstack is written for Cursor and lives in `~/.cache/cursor-plugins/pstack`. Tran
 - A built-in PR tool → `github_pr` to read a PR or resolve its threads, `gh` for every write.
 - `.cursor/skills/` → `.agents/skills/`. `.cursor/rules/` → `AGENTS.md`.
 - `https://github.com/cursor/plugins/blob/main/pstack/<path>` → the local copy at `<path>`.
-- Agent transcripts → `~/.pi/agent/sessions/<slug>/`, where `/Users/you/proj` becomes `--Users-you-proj--`. The newest `.jsonl` is the current session.
+- Agent transcripts → `$PI_CODING_AGENT_DIR/sessions/<slug>/`, where `/Users/you/proj` becomes `--Users-you-proj--`. The newest `.jsonl` is the current session.
 - `/setup-pstack`, Cursor Projects and their workers, Cursor Automations, Bugbot, and Cursor cloud agents → none in pi. Write `Skipped in pi: <step>. <reason>.` and go on. Bugbot comments on a PR are review threads for `github_pr`.
