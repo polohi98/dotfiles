@@ -124,7 +124,7 @@ rex-settings-load:
 # Rex app extensions, such as the ⇧⌘S pending PRs card: `just rex` patches Rex, `just rex unpatch`
 mod rex "rex/extensions"
 
-# Build zkit, the zsh prompt and `ls`, and install it to ~/.local/bin, where zsh finds it
+# Build zkit, the zsh prompt, `ls`, `kctx`, and `kns`, and install it to ~/.local/bin, where zsh finds it
 [working-directory: "zkit"]
 zkit:
     cargo build --release --locked

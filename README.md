@@ -5,7 +5,7 @@ My macOS setup. The [Brewfile](Brewfile) and the [mise configuration](mise/confi
 ## Main tools
 
 - Terminal: [Rex](https://www.superlogical.com/rex)
-- Prompt and `ls`: [zkit](zkit/)
+- Prompt, `ls`, `kctx`, and `kns`: [zkit](zkit/)
 - Completion: [Carapace](https://carapace.sh/)
 - History: [Atuin](https://docs.atuin.sh/cli/)
 - Editor: [Neovim](https://neovim.io/)

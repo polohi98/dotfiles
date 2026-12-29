@@ -99,8 +99,6 @@ function cafe {
 }
 alias gc="gcloud config configurations activate"
 alias k="kubectl"
-alias kctx="kubectx"
-alias kns="kubens"
 alias sk="sofka"
 alias prune="docker system prune --all -f && docker volume prune --all -f"
 alias n="nvim"

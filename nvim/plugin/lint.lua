@@ -2,38 +2,6 @@ vim.pack.add { 'https://github.com/mfussenegger/nvim-lint' }
 
 local lint = require 'lint'
 
-local semgrep_sev = {
-    ERROR = vim.diagnostic.severity.ERROR,
-    WARNING = vim.diagnostic.severity.WARN,
-    INFO = vim.diagnostic.severity.INFO,
-}
-lint.linters.semgrep = {
-    cmd = 'semgrep',
-    stdin = false,
-    append_fname = true,
-    args = { '--json', '--quiet', '--config', 'auto' },
-    stream = 'stdout',
-    ignore_exitcode = true,
-    parser = function(output, _)
-        local diagnostics = {}
-        local ok, decoded = pcall(vim.json.decode, output)
-        if not ok or not decoded then return diagnostics end
-        for _, r in ipairs(decoded.results or {}) do
-            table.insert(diagnostics, {
-                source = 'semgrep',
-                message = r.extra and r.extra.message or r.check_id,
-                code = r.check_id,
-                lnum = (r.start and r.start.line or 1) - 1,
-                col = (r.start and r.start.col or 1) - 1,
-                end_lnum = (r['end'] and r['end'].line or 1) - 1,
-                end_col = (r['end'] and r['end'].col or 1) - 1,
-                severity = (r.extra and semgrep_sev[r.extra.severity]) or vim.diagnostic.severity.WARN,
-            })
-        end
-        return diagnostics
-    end,
-}
-
 local zlint_sev = {
     err = vim.diagnostic.severity.ERROR,
     error = vim.diagnostic.severity.ERROR,
@@ -108,14 +76,13 @@ end
 
 lint.linters_by_ft = {
     dockerfile = { 'hadolint' },
-    go = { 'golangcilint', 'semgrep' },
-    python = { 'ruff', 'semgrep' },
-    rust = { 'semgrep' },
+    go = { 'golangcilint' },
+    python = { 'ruff' },
     sql = { 'sqlfluff' },
     swift = { 'swiftlint' },
     terraform = { 'tflint' },
-    typescript = { 'oxlint', 'semgrep' },
-    typescriptreact = { 'oxlint', 'semgrep' },
+    typescript = { 'oxlint' },
+    typescriptreact = { 'oxlint' },
     javascript = { 'oxlint' },
     javascriptreact = { 'oxlint' },
     zig = { 'zlint' },
@@ -124,5 +91,5 @@ lint.linters_by_ft = {
 local lint_augroup = vim.api.nvim_create_augroup('lint', { clear = true })
 vim.api.nvim_create_autocmd({ 'BufReadPost', 'BufWritePost', 'InsertLeave' }, {
     group = lint_augroup,
-    callback = function(args) require('linting').run(args.buf, args.event == 'BufWritePost' and not vim.g.pi_agent) end,
+    callback = function(args) require('linting').run(args.buf) end,
 })

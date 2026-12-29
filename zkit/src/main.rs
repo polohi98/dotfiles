@@ -1,6 +1,7 @@
 mod contents;
 mod context;
 mod git;
+mod kube;
 mod ls;
 mod system;
 mod width;
@@ -14,7 +15,9 @@ use width::width;
 const USAGE: &str = "usage: zkit init <zsh|bash>
        zkit prompt <zsh|bash> <cached|fresh> <last status> <1 if a command ran, else 0> <duration ms, -1 if none> <columns>
        zkit tooltip
-       zkit ls [-la] [path...]";
+       zkit ls [-la] [path...]
+       zkit kctx [name | -]
+       zkit kns [[-f] name | -]";
 
 const WHITE: &str = "37";
 const BLUE: &str = "34";
@@ -68,6 +71,8 @@ fn main() -> ExitCode {
             Some(render(&request))
         }
         ["tooltip"] => Some(gcp_tooltip()),
+        ["kctx", ref rest @ ..] => return kube::kctx(rest),
+        ["kns", ref rest @ ..] => return kube::kns(rest),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -109,7 +114,7 @@ fn render(request: &Request) -> String {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
     let (git, kube, right) = std::thread::scope(|scope| {
         let git = scope.spawn(|| git::status(&cwd, request.fresh));
-        let kube = scope.spawn(|| context::kube(&home));
+        let kube = scope.spawn(|| kube::current(&home));
         let right = right_prompt(request, &cwd, &home);
         (git.join().ok().flatten(), kube.join().ok().flatten(), right)
     });

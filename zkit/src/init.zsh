@@ -103,3 +103,12 @@ bindkey -M viins ' ' _zkit_space_with_gcloud_tooltip
 bindkey -M emacs ' ' _zkit_space_with_gcloud_tooltip
 
 function ls { $_zkit_bin ls "$@" }
+function kctx { $_zkit_bin kctx "$@" }
+function kns { $_zkit_bin kns "$@" }
+
+_zkit_complete_names() {
+  (( CURRENT == 2 )) || return
+  local -a names=(${(f)"$($_zkit_bin $words[1] 2>/dev/null)"})
+  compadd -a names
+}
+(( $+functions[compdef] )) && compdef _zkit_complete_names kctx kns

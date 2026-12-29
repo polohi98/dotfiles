@@ -76,7 +76,6 @@ require('conform').setup {
         return {}
     end,
     formatters_by_ft = {
-        bzl = { 'buildifier' },
         c = { 'clang-format' },
         cpp = { 'clang-format' },
         css = code_formatter,
@@ -96,7 +95,7 @@ require('conform').setup {
         sql = { 'sqlfluff' },
         swift = { 'swiftlint', 'swift' },
         tf = { 'terraform_fmt' },
-        toml = { 'taplo' },
+        toml = { 'tombi' },
         typescript = script_formatter,
         typescriptreact = script_formatter,
         yaml = markup_formatter,

@@ -273,7 +273,7 @@ function M.document_symbols(file)
 end
 
 local function run_fast_lint(bufnr)
-    pcall(function() require('linting').run(bufnr, false) end)
+    pcall(function() require('linting').run(bufnr) end)
 end
 
 function M.diagnostics(files)

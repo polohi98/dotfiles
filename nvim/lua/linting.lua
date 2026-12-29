@@ -1,7 +1,5 @@
 local M = {}
 
-local SLOW_LINTERS = { semgrep = true }
-
 local OXLINT_CONFIGS = { '.oxlintrc.json', '.oxlintrc.jsonc', 'oxlint.config.ts', 'oxlint.config.mts' }
 local OTHER_JS_LINTER_CONFIGS = {
     'biome.json',
@@ -53,7 +51,6 @@ local cwd_by_linter = {
         if root then return root end
         if not vim.fs.root(dir, OTHER_JS_LINTER_CONFIGS) then return dir end
     end,
-    semgrep = function(bufnr) return vim.fs.root(bufnr, '.git') or buf_dir(bufnr) end,
     sqlfluff = function(bufnr) return vim.fs.root(bufnr, SQLFLUFF_CONFIGS) end,
     tflint = function(bufnr) return vim.fs.root(bufnr, '.tflint.hcl') or buf_dir(bufnr) end,
     zlint = function(bufnr) return vim.fs.root(bufnr, { 'zlint.json', 'build.zig' }) or buf_dir(bufnr) end,
@@ -104,8 +101,7 @@ local function apply_patch(name)
 end
 
 ---@param bufnr integer
----@param with_slow boolean also run linters too slow for every edit, such as semgrep
-function M.run(bufnr, with_slow)
+function M.run(bufnr)
     if not vim.bo[bufnr].modifiable then return end
     local lint = require 'lint'
     local names = lint.linters_by_ft[vim.bo[bufnr].filetype]
@@ -113,14 +109,12 @@ function M.run(bufnr, with_slow)
     -- nvim-lint lints the current buffer and has no bufnr parameter.
     vim.api.nvim_buf_call(bufnr, function()
         for _, name in ipairs(names) do
-            if with_slow or not SLOW_LINTERS[name] then
-                local cwd_of = cwd_by_linter[name]
-                local cwd = cwd_of and cwd_of(bufnr)
-                local config_missing = cwd_of and not cwd
-                if not config_missing then
-                    apply_patch(name)
-                    lint.try_lint(name, { cwd = cwd })
-                end
+            local cwd_of = cwd_by_linter[name]
+            local cwd = cwd_of and cwd_of(bufnr)
+            local config_missing = cwd_of and not cwd
+            if not config_missing then
+                apply_patch(name)
+                lint.try_lint(name, { cwd = cwd })
             end
         end
     end)
