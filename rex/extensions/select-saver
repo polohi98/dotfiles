@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Selects a .saver bundle in every section of the macOS wallpaper store, and leaves the wallpapers as they are.
+
+macOS has no public API for this. The format comes from https://github.com/AerialScreensaver/PaperSaver
+"""
+
+import plistlib
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+store = Path.home() / "Library/Application Support/com.apple.wallpaper/Store/Index.plist"
+bundle = Path(sys.argv[1])
+choice = {
+    "Configuration": plistlib.dumps({"module": {"relative": bundle.as_uri()}}, fmt=plistlib.FMT_BINARY),
+    "Files": [],
+    "Provider": "com.apple.wallpaper.choice.screen-saver",
+}
+
+
+def saver_slots(node):
+    if not isinstance(node, dict):
+        return
+    if "Idle" in node:
+        yield node["Idle"]["Content"]
+    for child in node.values():
+        yield from saver_slots(child)
+
+
+def selected():
+    return all(slot["Choices"] == [choice] for slot in saver_slots(plistlib.loads(store.read_bytes())))
+
+
+if not selected():
+    shutil.copy2(store, store.with_name("Index.plist.before-cafe"))
+    root = plistlib.loads(store.read_bytes())
+    for slot in saver_slots(root):
+        slot["Choices"] = [choice]
+    pending = store.with_name("Index.plist.cafe")
+    pending.write_bytes(plistlib.dumps(root, fmt=plistlib.FMT_BINARY))
+    pending.replace(store)
+# The agent reads the store and loads the saver only when it starts.
+subprocess.run(["killall", "WallpaperAgent"], check=False)
+subprocess.run(["killall", "legacyScreenSaver"], check=False, stderr=subprocess.DEVNULL)

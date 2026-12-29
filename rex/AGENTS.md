@@ -6,6 +6,7 @@
 
 - `PendingPRs`: the ⇧⌘S card of open PRs and branches without a PR.
 - `ClaudeUsage`: Claude 5h and 7d usage above the sidebar buttons.
+- `Cafe`: the cherry tree that `cafe` in `zsh/.zshrc` shows over its pane while `caffeinate` runs. It draws in a transparent Metal layer over the terminal view. `CafeTree` holds the tree, its renderer, and the pointer play. `TreeView` reads the pointer on each frame instead of from events, because the lock screen takes the events of a screen saver. The keys (`1`-`4` season, `n` new tree, `q` quit) work only over a pane. `CafeSaver` shows the same tree as a screen saver. `just rex saver` installs that saver and selects it. `cafe -f` starts it through `zsh/scripts/cafe-lock`, and macOS locks the screen above it.
 - `Toast`: a short in-app notice at Rex's notification position, for example after ⌘Y copies the pane directory.
 
 ## Extensions use private Rex internals
@@ -16,6 +17,7 @@ The Rex app has no extension API, so a Rex update can break an extension without
 - `patch-rex` re-signs Sparkle's `Autoupdate` ad hoc so that updates work. If an update fails, run `just rex unpatch`, update, then run `just rex`.
 - `ClaudeUsage` finds `SidebarFooterView` and its `NSScrollView` by class name and reads their private properties by reflection. If the panel disappears, get the current names with `strings -a "/Applications/Rex.app/Contents/MacOS/Rex" | grep Sidebar`.
 - `ClaudeLogin.swift` copies pi's OAuth refresh protocol, because a refresh rotates the token for both. After a pi update, compare it with `pi-ai/dist/auth/oauth/anthropic.js` and `pi-ai/dist/auth/resolve.js`.
+- `Cafe` finds the pane by the class name `GhosttyTerminal.SurfaceView` and reads its private `inputSourceIdentity`, which holds the block ID. Rex reuses that view for other tabs, so `Cafe` checks the ID on each frame. If `cafe` prints that Rex does not load the tree, look for new names in `strings -a "/Applications/Rex.app/Contents/MacOS/Rex"`.
 - `Toast` reads Rex's `Workspace.notificationPosition` default and falls back to the bottom right. If the toast ignores Settings => Notifications => Notification position, get the current key with `strings -a "/Applications/Rex.app/Contents/MacOS/Rex" | grep -i notificationPosition`.
 - To start Rex without extensions, set `REX_EXTENSIONS_DISABLE=1`.
 

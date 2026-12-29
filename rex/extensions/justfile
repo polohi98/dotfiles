@@ -30,6 +30,19 @@ unpatch:
     ditto "{{ support }}/official/Rex.app" "{{ app }}"
     echo "Official Rex restored. Quit Rex (⌘Q) and open it again."
 
+# Build the tree as a screen saver, install it, and select it on every display. `cafe -f` starts it
+saver:
+    #!/bin/sh
+    set -eu
+    swift build -c release --product CafeSaver
+    bundle="$HOME/Library/Screen Savers/Cafe.saver"
+    rm -rf "$bundle"
+    mkdir -p "$bundle/Contents/MacOS"
+    cp Sources/CafeSaver/Info.plist "$bundle/Contents/Info.plist"
+    cp .build/release/libCafeSaver.dylib "$bundle/Contents/MacOS/Cafe"
+    codesign -f -s - "$bundle"
+    ./select-saver "$bundle"
+
 # Run the Swift tests
 test:
     swift test

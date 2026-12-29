@@ -69,26 +69,31 @@ zstyle ':zle:edit-command-line' editor nvim -c 'set filetype=bash' -c 'let b:she
 bindkey -M vicmd 'v' edit-command-line
 
 function cafe {
+  local lock
+  [[ $1 == -f ]] && lock=1 && shift
   if (( $# > 1 )) || [[ $# == 1 && $1 != <1-> ]]; then
-    print -u2 "usage: cafe [minutes]"
+    print -u2 "usage: cafe [-f] [minutes]\n  -f  full screen, with the Mac locked\n  mouse: brush or click the leaves, drag to turn\n  keys: 1-4 season, n new tree, q quit"
     return 1
   fi
-  # Rex drops frames and freezes at pixel ratio 1, but keeps 60 fps at 0.75.
-  local garden=(opengarden --pixel-ratio 0.75)
-  # caffeinate ignores -t when it runs a command.
-  (( $# )) && garden=(sh -c '(sleep "$1"; kill -INT $$) & shift; exec "$@"' sh $(( $1 * 60 )) $garden)
-  # Rex picks the pane icon from the process title, and opengarden otherwise shows as Node.
-  garden=(env NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--title=caffeinate" caffeinate -id $garden)
+  if [[ -n $lock ]]; then
+    cafe-lock "$@"
+    return
+  fi
+  local awake=(caffeinate -di ${1:+-t $(( $1 * 60 ))})
   if [[ -z $REX_BLOCK ]]; then
-    $garden
+    $awake
     return
   fi
   local zoomed=$(rex session inspect "$REX_BLOCK" --json | jq -r --arg block "$REX_BLOCK" \
     '.windows[] | select(any(.layers[].blocks[]; .block_id == $block)) | .zoomed_block_id // empty')
   rex zoom --on
+  print -n '\e[?1049h\e[?25l'
   {
-    $garden
+    sh -c '[ "$(echo $$ $REX_BLOCK | nc -U ~/Library/Caches/rex-cafe.sock 2>/dev/null)" = ok ] ||
+      echo "Awake, but Rex does not load the tree. Run \`just rex\`."
+      exec "$@"' sh $awake
   } always {
+    print -n '\e[?25h\e[?1049l'
     [[ $zoomed == $REX_BLOCK ]] || rex zoom --off
   }
 }

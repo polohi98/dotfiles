@@ -24,6 +24,11 @@ case "$1" in
     done
     rm -f "$lease"
     locked release
+    # macOS does not check a closed lid again when disablesleep ends: https://github.com/apple-oss-distributions/xnu/blob/main/iokit/Kernel/IOPMrootDomain.cpp
+    sleep 60
+    ioreg -r -k AppleClamshellState -d 1 | grep -q '"AppleClamshellState" = Yes' &&
+      ioreg -r -k AppleClamshellState -d 1 | grep -q '"AppleClamshellCausesSleep" = Yes' &&
+      pmset sleepnow
     ;;
   sweep)
     locked release

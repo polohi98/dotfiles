@@ -1,3 +1,4 @@
+import Cafe
 import ClaudeUsage
 import PendingPRs
 import Toast
@@ -8,5 +9,6 @@ public func rexExtensionsStart() {
         UsagePanels.shared.start()
         PendingHost.shared.start()
         ToastHost.shared.start()
+        CafeHost.shared.start()
     }
 }

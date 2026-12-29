@@ -1,0 +1,18 @@
+#!/bin/sh
+set -u
+
+locked() { ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes'; }
+
+caffeinate -di ${1:+-t $(($1 * 60))} -w $$ &
+
+open -a ScreenSaverEngine
+tries=0
+until locked; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 20 ]; then
+    echo 'cafe: the screen did not lock. In System Settings > Lock Screen, require the password immediately.' >&2
+    exit 1
+  fi
+  sleep 0.5
+done
+while locked; do sleep 1; done
