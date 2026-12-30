@@ -29,6 +29,7 @@
   "branchSummary": {
     "skipPrompt": true
   },
+  "shellCommandPrefix": "mktemp() { case \" $* \" in *\" -t \"*|*\" -dt \"*) ;; *XXX*) command mktemp \"$@\"; return ;; esac; command mktemp -p \"$TMPDIR\" \"$@\"; }; export -f mktemp",
   "defaultProjectTrust": "always",
   "selfUpdateCommand": [
     "mise",

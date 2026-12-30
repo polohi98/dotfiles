@@ -450,7 +450,7 @@ local function pi_listeners()
     for index, window in ipairs(view.windows) do
         for _, layer in ipairs(window.layers) do
             for _, block in ipairs(layer.blocks) do
-                local socket = ('%s/pi-%s.sock'):format((os.getenv 'TMPDIR' or '/tmp'):gsub('/$', ''), block.block_id:match '[^:]+$')
+                local socket = ('%s/Library/Caches/pi-%s.sock'):format(os.getenv 'HOME', block.block_id:match '[^:]+$')
                 by_socket[socket] = { socket = socket, tab = index, block_id = block.block_id, label = window.label }
                 check[#check + 1] = socket
             end

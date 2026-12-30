@@ -14,10 +14,13 @@ import { Value } from "typebox/value";
 import { errorMessage } from "./shared/error";
 import { PathArguments } from "./shared/session";
 
-// The temp directory keeps the path under the 104-byte macOS socket limit, and
-// macOS clears the sockets that a pi killed with its pane leaves behind.
 function socketPathForBlock(blockId: string): string {
-  return path.join(os.tmpdir(), `pi-${blockId.replace(/^block:/, "")}.sock`);
+  return path.join(
+    os.homedir(),
+    "Library",
+    "Caches",
+    `pi-${blockId.replace(/^block:/, "")}.sock`,
+  );
 }
 
 let sessionCwd = process.cwd();

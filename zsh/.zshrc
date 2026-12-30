@@ -104,7 +104,8 @@ alias prune="docker system prune --all -f && docker volume prune --all -f"
 alias n="nvim"
 alias o="open ."
 pi() {
-  local cwd_file=$(mktemp -t pi-cwd)
+  mkdir -p ~/Downloads/pi
+  local cwd_file=$(mktemp ~/Downloads/pi/pi-cwd.XXXXXX)
   PI_CWD_FILE=$cwd_file PI_CWD_SHELL=$$ command pi "$@"
   local code=$? dir=$(<$cwd_file)
   rm -f $cwd_file

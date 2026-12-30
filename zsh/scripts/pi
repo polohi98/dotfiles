@@ -6,6 +6,10 @@ for pi in $(type -aP pi); do
 done
 [[ $pi == "$0" ]] && { echo "pi: no pi on PATH besides $0" >&2; exit 127; }
 
+export TMPDIR=$HOME/Downloads/pi/
+mkdir -p "$TMPDIR"
+find "$TMPDIR" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
+
 if [[ -t 0 ]] && read -r pgid tpgid < <(ps -o pgid=,tpgid= -p $$) && [[ $pgid != "$$" && $pgid == "$tpgid" ]]; then
   set -m
   "$pi" "$@"

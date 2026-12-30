@@ -22,7 +22,7 @@ end
 
 ---@param block_id string
 ---@return string
-local function socket_for_block(block_id) return vim.fs.joinpath(vim.uv.os_tmpdir(), ('pi-%s.sock'):format((block_id:gsub('^block:', '')))) end
+local function socket_for_block(block_id) return vim.fs.joinpath(vim.env.HOME, 'Library/Caches', ('pi-%s.sock'):format((block_id:gsub('^block:', '')))) end
 
 ---@param sock string
 ---@return boolean
